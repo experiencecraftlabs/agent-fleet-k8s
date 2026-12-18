@@ -1,98 +1,157 @@
-# agent-fleet-k8s
+# Agent fleet on Kubernetes
 
-A fleet of AI agents with tools, context and guardrails on Kubernetes, with a live dashboard and a web page to invoke them. The scenario is contact-center QA and after-call work on synthetic transcripts.
+A fleet of AI agents with tools, context and guardrails, deployed on Kubernetes, with a dashboard to drive it and a labelled evaluation set to check what the agents decide.
 
-The approved plan and architecture are in [docs/plan.md](docs/plan.md).
+The scenario is contact-center quality review. Each task is a call transcript. An agent looks up the interaction record, searches the QA rubric and compliance policy, scores the call, and asks to file a disposition. A human approves or rejects that request before anything is filed.
 
-## Status
+It runs on a laptop with k3d and on DigitalOcean Kubernetes from the same Helm chart. All call data is synthetic.
 
-Phase 4 of 6. Running today on a local k3d cluster and in CI, and deployable to DigitalOcean Kubernetes with one command:
+## Architecture
 
-- Platform layer: Postgres (pgvector), Redis, and the LiteLLM model gateway in front of OpenRouter.
-- Agent fleet: a StatefulSet (`agent-0`, `agent-1`, ...) pulling tasks from a Redis Streams consumer group. Each agent calls the model with its own gateway key, which carries its own budget, rate limit and model allowlist.
-- Recovery: a task claimed by an agent that dies is adopted by a peer. An agent the gateway refuses (budget spent, key rejected) hands its task back and steps aside.
-- Tools: an MCP service with a policy and rubric search, a mock CCaaS interaction lookup, and a write tool. The write never executes directly; it becomes an approval request for a human. Each agent's profile can restrict which tools it sees.
-- Control API and dashboard: a FastAPI service is the only way in (submit work, read fleet state, follow the event stream, approve or reject writes), protected by an API key. A React dashboard is served by nginx, which also proxies `/api` to the control API so the browser talks to one origin.
-- Network policy: default deny, with one policy per allowed path.
+```mermaid
+flowchart LR
+  caller[Browser or REST client] -->|port-forward| dash[Dashboard<br/>React on nginx]
+  subgraph cluster[Kubernetes cluster]
+    dash --> api[Control API<br/>FastAPI]
+    api --> redis[(Redis Streams<br/>queue, live state, events)]
+    redis --> agents[Agent fleet<br/>StatefulSet of 10]
+    agents --> tools[MCP tool service]
+    agents --> gw[LiteLLM gateway<br/>one key and spend cap per agent]
+    tools --> redis
+    gw --> pg[(Postgres<br/>gateway keys and spend)]
+  end
+  gw -->|port 443 only| llm[OpenRouter]
+```
 
-Not built yet: durable history in Postgres, autoscaling, tracing, a public endpoint with TLS and single sign-on.
+| Workload | What it does |
+|---|---|
+| Dashboard | React app served by nginx, which also proxies `/api` so the browser talks to one origin |
+| Control API | The only way in: submit work, read fleet state, follow the event stream, approve or reject writes. API key required |
+| Redis | Task queue (Streams with a consumer group), live agent state, event log |
+| Agent fleet | StatefulSet `agent-0` to `agent-9`, one image. Each agent pulls tasks, calls the model through the gateway and tools through MCP |
+| MCP tool service | Policy and rubric search, a mock CCaaS interaction lookup, and a write tool that only ever creates an approval request |
+| LiteLLM gateway | Maps model aliases to OpenRouter routes. Every agent has its own key with a spend cap, rate limit and model allowlist |
+| Postgres | The gateway's keys and spend records |
+
+Agents hold no database credentials and never call the control API. They emit events and results to Redis.
+
+## Guardrails
+
+**Gateway.** Each agent's key carries its own budget, rate limit and list of permitted models. An agent that exhausts its budget is refused by the gateway, hands its task back to the queue, and steps aside while its peers continue.
+
+**Agent.** Each agent's profile limits which tools it can see, how many turns it may take and how long a task may run. The write tool never executes: it creates an approval request, and only a person's approval files the result. Notes containing account-number patterns are rejected. Malformed tool calls from a model provider are repaired and counted rather than failing the task.
+
+**Cluster.** Every pod starts with no network access; one NetworkPolicy opens each path in the diagram. Only the gateway can leave the cluster, and only on port 443. The four services built here run as non-root with read-only root filesystems and no service-account tokens. An init container hands each agent only its own gateway key, so an agent cannot read its peers' keys.
+
+`make smoke` proves the network policy by having an agent pod try, and fail, to reach Postgres and the control API.
+
+## Reliability behaviour
+
+- A task claimed by an agent that dies is adopted by another agent after an idle window.
+- A task that keeps failing is dead-lettered after three deliveries.
+- If the tool service is unreachable, the agent returns the task to the queue instead of failing it.
+
+## Evaluation set
+
+`deploy/chart/agent-fleet/files/calls.json` holds 40 synthetic calls: 5 call types x 4 compliance outcomes x 2 difficulties. Each has an answer key and a matching record in the mock CCaaS data.
+
+Calls are composed from scripted segments by `api/callgen.py`, so a call's label follows from the segments it contains, not from a judgement made afterwards. A unit test fails if the committed set and the composer disagree.
+
+The dashboard can queue the whole set and reports how many reviews chose the expected disposition, split by difficulty, with each disagreement linked to its review. Reviews are scored on the disposition the agent actually filed for approval. Runs on different models are listed side by side with their agreement, average time and estimated cost.
+
+Single runs so far, on the local cluster:
+
+| Model | Agreed with the answer key | Notes |
+|---|---|---|
+| Claude Haiku 4.5 | 37 of 40 | No failures |
+| gpt-oss-20b | 26 of 39 | One timeout. Before the tool-call repair, 12 of 40 failed on malformed tool names from the provider |
+
+The same composer generates a single new call on demand, with its answer key held server-side until the review is in.
+
+## Dashboard
+
+- A seat per agent showing its state and current task.
+- Generate a call by type, or paste a transcript, and score it.
+- A review view with the call beside the agent's steps, what each tool returned, what it asked to file, the answer key and the approve and reject controls.
+- A model picker backed by a curated catalog with list prices and a note for and against each model. A change applies to the next task; no redeploy.
+- Model, tokens and estimated cost for every review, each run of the set, and each agent.
+- A live activity feed, and a control to clear all results.
+
+Cost is an estimate: tokens multiplied by a list price recorded in `values.yaml`. The gateway holds actual spend.
 
 ## Run it locally
 
-Needs Docker Desktop running, plus k3d, kubectl and Helm at the versions pinned in `mise.toml`. CI runs the same pinned versions.
+Needs Docker Desktop, and [mise](https://mise.jdx.dev) for the pinned k3d, kubectl, Helm and Terraform versions. CI uses the same pinned versions.
 
 ```bash
-brew install mise           # once per machine
-mise trust && mise install  # installs the pinned k3d, kubectl and helm
-cp .env.example .env        # then put your OpenRouter key in .env
-make local-up               # create the cluster and install the platform layer
-make smoke                  # verify the stack end to end, including a real review
-make open                   # dashboard on http://localhost:8080 (Ctrl-C to stop)
-make key                    # print the key the dashboard asks for
-make status
+brew install mise
+mise trust && mise install
+cp .env.example .env        # add your OpenRouter key
+make local-up               # create the cluster, build images, deploy
+make smoke                  # end-to-end checks, including a real review
+make key                    # prints the dashboard key
+make open                   # dashboard on http://localhost:8080
 make local-down             # delete the cluster
 ```
 
-`make smoke` checks the gateway (ready, rejects unauthenticated calls, model alias registered, a real completion reaches OpenRouter), then the fleet: agents are sending heartbeats, and a sample transcript put on the queue is picked up, scored through the gateway, and written back as a result.
-
-Other targets: `make logs` tails the agents, `make test` runs the agent unit tests, `make status` shows what is running.
+If a terminal cannot find `helm`, prefix the command: `mise exec -- make local-up`.
 
 ## Run it on managed Kubernetes
 
-`make up` creates a three-node DigitalOcean Kubernetes cluster with Terraform and deploys the commit you are on, using the images CI published for that commit. `make down` destroys the cluster and then asks DigitalOcean what is still billable on the account.
+`make up` creates a three-node DigitalOcean Kubernetes cluster with Terraform and deploys the commit you have checked out, using the images CI published for that commit. `make down` destroys the cluster and then asks DigitalOcean what is still billable on the account.
 
 ```bash
-# once: add DIGITALOCEAN_TOKEN to .env, then
-mise install                # adds the pinned terraform
-make up                     # about 6 to 8 minutes; billing starts
-make smoke ENV=cloud        # same end-to-end checks, against the cloud cluster
-make key ENV=cloud
-make open ENV=cloud         # dashboard on http://localhost:8080 through a port-forward
+# add DIGITALOCEAN_TOKEN to .env, then
+make up                     # about 8 minutes; billing starts
+make cloud-smoke
+make cloud-key
+make cloud-open             # dashboard on http://localhost:8080 through a port-forward
+make cloud-deploy           # upgrade the cluster to the current commit
 make down                   # billing stops
 ```
 
-Every other target takes `ENV=cloud` the same way (`status`, `logs`, `model`). The cluster's kubeconfig is written to `.kube/do.yaml` inside the repo, which is git-ignored, so your own kubeconfig is never touched. There is no public endpoint: access is by port-forward only.
+`make cloud-<target>` runs any target against the cloud cluster. The cluster's kubeconfig is written to `.kube/do.yaml` inside the repo, which is git-ignored, so your own kubeconfig is never touched. There is no public endpoint: access is by port-forward.
 
-## Network policy
+Postgres runs without a persistent volume and the stack creates no load balancer, so nothing is left behind after `make down`.
 
-Every pod starts with no network access. One policy then opens each path on the architecture diagram: agents reach only the queue, the gateway and the tool service; only the gateway may leave the cluster, and only on port 443; only the gateway reaches Postgres; only the dashboard reaches the control API. `make smoke` proves it by having an agent pod try, and fail, to connect to Postgres and the control API.
+## Choosing models
 
-## The evaluation set
+Agents call a gateway alias, never a provider model ID. The catalog in `deploy/chart/agent-fleet/values.yaml` defines the aliases offered in the dashboard. `MODEL=<vendor>/<model>` in `.env` sets a default outside the catalog, and `AGENT_BUDGET_USD` sets the spend cap per agent.
 
-`deploy/chart/agent-fleet/files/calls.json` holds 40 synthetic calls: 5 call types x 4 compliance outcomes x 2 difficulties. Each has an answer key (expected disposition and which checks it misses) and a matching record in the mock CCaaS data.
+## Tests and CI
 
-The calls are composed from scripted segments by `dataset/build.py`, so a call's label follows from the segments it contains. `make dataset` regenerates the file; a unit test fails if the committed file and the builder disagree.
+- Unit tests for the agent, the tool service and the control API, with the model mocked and the real tool service in the loop.
+- A CI job that builds the images, starts a k3d cluster, installs the chart and runs `make smoke`.
+- Helm lint, Terraform validation and a typed dashboard build.
 
-On the dashboard, "Queue all 40 sample calls" runs the set, and "Agreement with the answer key" shows how many finished reviews chose the expected disposition, split by difficulty, with a link to each disagreement.
+```bash
+pip install -r agent/requirements-dev.txt -r api/requirements-dev.txt
+make test
+```
 
-## Choosing the model
+## What this is not
 
-Agents call an alias (`agent-default`), never a provider model. The gateway maps the alias to an OpenRouter route, so changing models never touches agent code.
+This is a working deployment on managed Kubernetes with synthetic data, not a production service. Known gaps:
 
-- Default: `openrouter/free`, which lets OpenRouter pick any free model.
-- One-off: `make local-up MODEL=<vendor>/<model>:free` (any model ID from openrouter.ai).
-- Lasting, on your machine only: put `MODEL=<vendor>/<model>` in `.env`.
-- Lasting, for everyone who clones: set `gateway.models` in `deploy/chart/agent-fleet/values-local.yaml`.
-- Per agent: add a second alias under `gateway.models`, allow it in `agents.key.models`, and set `model` for that agent under `agents.profiles.overrides`.
-
-`make model` shows what is live. Free models are capped per OpenRouter account (requests per minute and per day), so use a paid model for load tests and for the budget demo, where spend has to be non-zero.
+- No public endpoint, TLS or single sign-on. Access is a port-forward and one shared API key.
+- Redis and Postgres are single instances with no persistence or backup. Run history is lost on restart.
+- No autoscaling yet. The fleet is a fixed size; scaling on queue depth with KEDA is the planned next step.
+- No tracing or metrics stack. The dashboard and the gateway's spend records are the only observability.
+- Secrets are created by a script from a local `.env`, not managed by a secret store.
+- Image tags are commit SHAs but images are not signed or scanned.
+- Knowledge search is keyword matching over two short documents.
 
 ## Layout
 
 ```
 agent/                     Agent worker, its image and tests
-api/                       Control API and tests
+api/                       Control API, call composer and tests
 dashboard/                 React dashboard, served by nginx
 tools/                     MCP tool service, knowledge documents and mock CCaaS data
-deploy/chart/agent-fleet   Helm chart for everything that runs in the cluster
+dataset/                   Rebuilds the evaluation set
+deploy/chart/agent-fleet   Helm chart for everything in the cluster
 deploy/local/k3d.yaml      Local cluster definition
 infra/terraform            The DigitalOcean cluster
-dataset/                   Builder for the 40-call evaluation set
-scripts/                   Secret creation and smoke test
-samples/                   Synthetic call transcripts
-docs/plan.md               Approved plan
+scripts/                   Secrets, smoke test, report, post-teardown billing check
+docs/design.md             Design decisions and roadmap
 ```
-
-## Secrets
-
-Your OpenRouter key lives only in `.env`, which is git-ignored. `scripts/create-secrets.sh` turns it into one Kubernetes Secret along with a generated gateway master key and Postgres password. A second Secret holds one gateway key per agent. The chart references both and never renders secret values. An init container hands each agent only its own key, so an agent cannot read its peers' keys.

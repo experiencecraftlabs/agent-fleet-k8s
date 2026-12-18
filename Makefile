@@ -93,6 +93,7 @@ local-up: check-tools
 
 # Installs or upgrades the stack on whichever cluster ENV selects.
 deploy:
+	@command -v helm >/dev/null || { echo "helm is not on this terminal's PATH. Run the same command as: mise exec -- make <target>"; exit 1; }
 	@[ -n "$(KCTX)" ] || { echo "No cluster context for ENV=$(ENV). For the cloud, run 'make up' first, or 'make kubeconfig' if the cluster already exists."; exit 1; }
 	kubectl --context $(KCTX) create namespace $(NS) --dry-run=client -o yaml | kubectl --context $(KCTX) apply -f -
 	KUBE_CONTEXT=$(KCTX) NAMESPACE=$(NS) bash scripts/create-secrets.sh
