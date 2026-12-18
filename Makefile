@@ -80,7 +80,8 @@ test:
 
 # Opens the dashboard on http://localhost:8080 until you press Ctrl-C.
 open:
-	@echo "Dashboard: http://localhost:8080   (API key: run 'make key' in another terminal)"
+	@echo "Dashboard: http://localhost:8080"
+	@echo "API key:   in another terminal run:  cd $(CURDIR) && make key"
 	kubectl --context $(LOCAL_CTX) -n $(NS) port-forward svc/$(RELEASE)-dashboard 8080:8080
 
 key:
