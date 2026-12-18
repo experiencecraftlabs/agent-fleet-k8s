@@ -38,7 +38,8 @@ Agents call an alias (`agent-default`), never a provider model. The gateway maps
 
 - Default: `openrouter/free`, which lets OpenRouter pick any free model.
 - One-off: `make local-up MODEL=<vendor>/<model>:free` (any model ID from openrouter.ai).
-- Lasting: set `gateway.models` in `deploy/chart/agent-fleet/values-local.yaml`.
+- Lasting, on your machine only: put `MODEL=<vendor>/<model>` in `.env`.
+- Lasting, for everyone who clones: set `gateway.models` in `deploy/chart/agent-fleet/values-local.yaml`.
 - Per agent: add a second alias under `gateway.models`, allow it in `agents.key.models`, and set `model` for that agent under `agents.profiles.overrides`.
 
 `make model` shows what is live. Free models are capped per OpenRouter account (requests per minute and per day), so use a paid model for load tests and for the budget demo, where spend has to be non-zero.

@@ -14,8 +14,8 @@ EXTRA_VALUES ?=
 # One-off model choice for the agent-default alias: an OpenRouter model ID.
 #   make local-up MODEL=openrouter/free
 #   make local-up MODEL=<vendor>/<model>:free
-# For a lasting choice, set gateway.models in values-local.yaml instead.
-MODEL ?=
+# For a lasting personal choice, put MODEL=<id> in .env (git-ignored).
+MODEL ?= $(shell [ -f .env ] && sed -n 's/^MODEL=//p' .env | tail -1)
 # Helm replaces a list wholesale on --set, so the alias is set alongside the route.
 MODEL_FLAG := $(if $(MODEL),--set-string 'gateway.models[0].alias=agent-default' --set-string 'gateway.models[0].route=openrouter/$(MODEL)',)
 
