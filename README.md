@@ -6,14 +6,15 @@ The approved plan and architecture are in [docs/plan.md](docs/plan.md).
 
 ## Status
 
-Phase 2 of 6, complete. Running today on a local k3d cluster and in CI:
+Phase 3 of 6, first slice. Running today on a local k3d cluster and in CI:
 
 - Platform layer: Postgres (pgvector), Redis, and the LiteLLM model gateway in front of OpenRouter.
 - Agent fleet: a StatefulSet (`agent-0`, `agent-1`, ...) pulling tasks from a Redis Streams consumer group. Each agent calls the model with its own gateway key, which carries its own budget, rate limit and model allowlist.
 - Recovery: a task claimed by an agent that dies is adopted by a peer. An agent the gateway refuses (budget spent, key rejected) hands its task back and steps aside.
 - Tools: an MCP service with a policy and rubric search, a mock CCaaS interaction lookup, and a write tool. The write never executes directly; it becomes an approval request for a human. Each agent's profile can restrict which tools it sees.
+- Control API and dashboard: a FastAPI service is the only way in (submit work, read fleet state, follow the event stream, approve or reject writes), protected by an API key. A React dashboard is served by nginx, which also proxies `/api` to the control API so the browser talks to one origin.
 
-Next: the control API and dashboard, where approvals get accepted or rejected.
+Next: durable history in Postgres, then the cloud cluster.
 
 ## Run it locally
 
@@ -24,7 +25,9 @@ brew install mise           # once per machine
 mise trust && mise install  # installs the pinned k3d, kubectl and helm
 cp .env.example .env        # then put your OpenRouter key in .env
 make local-up               # create the cluster and install the platform layer
-make smoke                  # verify the gateway end to end, including one model call
+make smoke                  # verify the stack end to end, including a real review
+make open                   # dashboard on http://localhost:8080 (Ctrl-C to stop)
+make key                    # print the key the dashboard asks for
 make status
 make local-down             # delete the cluster
 ```
@@ -49,6 +52,8 @@ Agents call an alias (`agent-default`), never a provider model. The gateway maps
 
 ```
 agent/                     Agent worker, its image and tests
+api/                       Control API and tests
+dashboard/                 React dashboard, served by nginx
 tools/                     MCP tool service, knowledge documents and mock CCaaS data
 deploy/chart/agent-fleet   Helm chart for everything that runs in the cluster
 deploy/local/k3d.yaml      Local cluster definition
