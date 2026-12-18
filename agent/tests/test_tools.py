@@ -98,6 +98,7 @@ async def test_agent_uses_tools_and_write_waits_for_approval(tools_url):
 
     approvals = [k async for k in shared.scan_iter("fleet:approval:*")]
     assert len(approvals) == 1
+    assert f"fleet:approval:{task['approval_id']}" == approvals[0], "task records which approval it filed"
     approval = await shared.hgetall(approvals[0])
     assert approval["status"] == "pending" and approval["disposition"] == "escalate"
 

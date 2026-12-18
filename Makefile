@@ -48,7 +48,7 @@ MODEL ?= $(shell [ -f .env ] && sed -n 's/^MODEL=//p' .env | tail -1)
 # Helm replaces a list wholesale on --set, so the alias is set alongside the route.
 MODEL_FLAG := $(if $(MODEL),--set-string 'gateway.models[0].alias=agent-default' --set-string 'gateway.models[0].route=openrouter/$(MODEL)',)
 
-.PHONY: help check-tools lint images test local-up local-down status smoke logs model open key dataset deploy up down
+.PHONY: help check-tools lint images test local-up local-down status smoke logs model open key dataset deploy up down failures
 
 help:
 	@echo "make local-up    create the k3d cluster and install the platform layer"
@@ -135,6 +135,10 @@ open:
 
 key:
 	@kubectl --context $(KCTX) -n $(NS) get secret agent-fleet-secrets -o jsonpath='{.data.CONTROL_API_KEY}' | base64 --decode; echo
+
+# Lists every failed review with the reason it failed.
+failures:
+	@kubectl --context $(KCTX) -n $(NS) exec deploy/$(RELEASE)-redis -- sh -c 'redis-cli --scan --pattern "fleet:task:*" | while read k; do s=$$(redis-cli HGET $$k status); case $$s in failed|dead) echo "$$k  $$(redis-cli HGET $$k agent)  $$(redis-cli HGET $$k error | cut -c1-160)";; esac; done'
 
 logs:
 	kubectl --context $(KCTX) -n $(NS) logs -l app.kubernetes.io/name=agent --prefix --tail=50 -f

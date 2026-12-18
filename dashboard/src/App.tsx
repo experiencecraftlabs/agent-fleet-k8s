@@ -311,6 +311,14 @@ function Accuracy({ score, onSelect }: { score: Score | null; onSelect: (id: str
           {score.unfinished > 0 ? `, with ${score.unfinished} still to finish` : ""}.
         </p>
       )}
+      {score.failed > 0 && (
+        <p className="problem">
+          {score.failed} reviews failed and are not scored:{" "}
+          {Object.entries(score.failure_reasons)
+            .map(([why, n]) => `${n} ${why}`)
+            .join("; ")}
+        </p>
+      )}
       {Object.keys(score.by_difficulty).length > 0 && (
         <ul className="decided">
           {Object.entries(score.by_difficulty).map(([level, s]) => (

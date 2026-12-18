@@ -57,8 +57,16 @@ async def test_queue_and_score_the_set(client, monkeypatch):  # noqa: F811
     await r.hset(f"fleet:task:{wrong}", mapping={"status": "completed", "output": "DISPOSITION: follow-up needed"})
     await r.hset(f"fleet:task:{silent}", mapping={"status": "completed", "output": "I could not decide."})
 
+    # Filed the right disposition but never wrote a DISPOSITION line: the action counts.
+    filed = f"set-{run}-1-INT-2007"   # expected: escalate
+    await r.hset("fleet:approval:APR-0000aaaa", mapping={"status": "pending", "disposition": "escalate"})
+    await r.hset(f"fleet:task:{filed}", mapping={"status": "completed", "output": "Submitted for approval.", "approval_id": "APR-0000aaaa"})
+    broke = f"set-{run}-1-INT-2009"
+    await r.hset(f"fleet:task:{broke}", mapping={"status": "failed", "error": "timed out"})
+
     score = (await c.get(f"/api/dataset/score?run={run}", headers=KEY)).json()
-    assert score["total"] == 80 and score["scored"] == 3 and score["correct"] == 1 and score["unfinished"] == 77
+    assert score["total"] == 80 and score["scored"] == 4 and score["correct"] == 2
+    assert score["failed"] == 1 and score["failure_reasons"] == {"timed out": 1} and score["unfinished"] == 75
     got = {w["interaction_id"]: (w["expected"], w["got"]) for w in score["wrong"]}
     assert got == {"INT-2005": ("escalate", "follow-up needed"), "INT-2003": ("follow-up needed", "no disposition given")}
 

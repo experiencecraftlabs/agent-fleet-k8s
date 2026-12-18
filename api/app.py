@@ -247,11 +247,18 @@ async def dataset_score(run: str = "", r: Any = Depends(get_redis)) -> dict[str,
     if run:
         tasks = [t for t in tasks if t.get("run") == run]
     done = [t for t in tasks if t.get("status") == "completed"]
+    failed = [t for t in tasks if t.get("status") in ("failed", "dead")]
     wrong = []
     by_difficulty: dict[str, dict[str, int]] = {}
     for t in done:
-        found = DISPOSITION.search(t.get("output") or "")
-        got = found.group(1).lower() if found else "no disposition given"
+        # Judge the action first: the disposition the agent actually filed for
+        # approval. Fall back to its written reply only if it filed nothing.
+        got = ""
+        if t.get("approval_id"):
+            got = (await r.hget(f"fleet:approval:{t['approval_id']}", "disposition")) or ""
+        if not got:
+            found = DISPOSITION.search(t.get("output") or "")
+            got = found.group(1).lower() if found else "no disposition given"
         bucket = by_difficulty.setdefault(t.get("difficulty", "unknown"), {"correct": 0, "total": 0})
         bucket["total"] += 1
         if got == t["expected_disposition"]:
@@ -260,11 +267,17 @@ async def dataset_score(run: str = "", r: Any = Depends(get_redis)) -> dict[str,
             wrong.append({"task_id": t["task_id"], "interaction_id": t.get("interaction_id", ""),
                           "expected": t["expected_disposition"], "got": got, "difficulty": t.get("difficulty", "")})
     wrong.sort(key=lambda w: w["interaction_id"])
+    reasons: dict[str, int] = {}
+    for t in failed:
+        why = (t.get("error") or "unknown")[:80]
+        reasons[why] = reasons.get(why, 0) + 1
     return {
         "total": len(tasks),
         "scored": len(done),
         "correct": len(done) - len(wrong),
-        "unfinished": len(tasks) - len(done),
+        "failed": len(failed),
+        "failure_reasons": reasons,
+        "unfinished": len(tasks) - len(done) - len(failed),
         "by_difficulty": by_difficulty,
         "wrong": wrong,
     }

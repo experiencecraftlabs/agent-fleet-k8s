@@ -49,6 +49,8 @@ export type Score = {
   scored: number;
   correct: number;
   unfinished: number;
+  failed: number;
+  failure_reasons: Record<string, number>;
   by_difficulty: Record<string, { correct: number; total: number }>;
   wrong: { task_id: string; interaction_id: string; expected: string; got: string; difficulty: string }[];
 };

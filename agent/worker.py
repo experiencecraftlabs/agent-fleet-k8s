@@ -12,6 +12,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import signal
 import time
 from dataclasses import dataclass, field
@@ -109,6 +110,11 @@ class ToolEvents(RunHooks):
         await self.worker.emit("tool.started", self.task_id, tool=getattr(tool, "name", "unknown"))
 
     async def on_tool_end(self, context: Any, agent: Any, tool: Any, result: Any) -> None:
+        # Tie the approval request to this task, so the review can be judged on
+        # what the agent actually filed rather than on how it worded its reply.
+        filed = re.search(r"APR-[0-9a-f]{8}", str(result))
+        if filed:
+            await self.worker.r.hset(f"fleet:task:{self.task_id}", "approval_id", filed.group(0))
         await self.worker.emit(
             "tool.finished", self.task_id, tool=getattr(tool, "name", "unknown"), result=str(result)[:300]
         )
