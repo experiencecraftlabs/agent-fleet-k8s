@@ -70,7 +70,8 @@ spec:
         app.kubernetes.io/name: dashboard
         app.kubernetes.io/instance: {{ .Release.Name }}
       annotations:
-        checksum/nginx: {{ include (print $.Template.BasePath "/dashboard.yaml") . | sha256sum }}
+        # Bump when the nginx config above changes, so the pod restarts with it.
+        nginx-config-version: "2"
     spec:
       automountServiceAccountToken: false
       {{- with .Values.imagePullSecrets }}
