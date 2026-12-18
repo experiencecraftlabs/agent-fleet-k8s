@@ -18,15 +18,20 @@
 
 **No persistent volumes and no load balancer.** Tearing the cluster down leaves nothing billable behind. The cost is that state does not survive a restart, which is acceptable for a deployment that is rebuilt on demand.
 
+**Scale on the queue, not on CPU.** Agents spend their time waiting on the model, so CPU stays flat while work backs up. KEDA scales the StatefulSet on consumer-group lag (calls waiting) and on pending entries (calls in hand); the second trigger stops a scale-down from removing agents that are still working. KEDA was chosen over a hand-written scaler because it is the tool an operator would expect to find.
+
+**Leases instead of a long idle window.** A working agent renews its claim on every heartbeat, so the window before a peer adopts abandoned work can be short (20 seconds) without a slow review being picked up twice. An agent told to stop keeps renewing until its last call is done.
+
+**Fault injection without cluster permissions.** The dashboard's Crash control writes a note to Redis; the agent reads it and exits hard. The web-facing API never holds the right to delete pods.
+
 **Labels by construction.** Evaluation calls are composed from scripted segments, so each answer key follows from what the call contains. The alternative, model-written calls, gives more variety and no trustworthy key.
 
 **Kubernetes Agent Sandbox was left out deliberately.** It targets isolated agents that execute untrusted code. These agents call a fixed set of tools and execute nothing.
 
 ## Roadmap
 
-1. Autoscale the fleet on queue lag with KEDA, and a load test to show it.
-2. Persist events to Postgres for durable run history; move knowledge search to pgvector.
-3. Tracing with Phoenix and cluster metrics with Prometheus and Grafana.
-4. A public endpoint with TLS and single sign-on.
-5. GitOps delivery with Argo CD.
-6. Model-reworded evaluation calls that keep the label-bearing lines verbatim, for variety without losing the answer key.
+1. Persist events to Postgres for durable run history; move knowledge search to pgvector.
+2. Tracing with Phoenix and cluster metrics with Prometheus and Grafana.
+3. A public endpoint with TLS and single sign-on.
+4. GitOps delivery with Argo CD.
+5. Model-reworded evaluation calls that keep the label-bearing lines verbatim, for variety without losing the answer key.

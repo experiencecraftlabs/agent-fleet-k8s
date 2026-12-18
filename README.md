@@ -2,7 +2,7 @@
 
 A fleet of AI agents with tools, context and guardrails, deployed on Kubernetes, with a dashboard to drive it and a labelled evaluation set to check what the agents decide.
 
-The scenario is contact-center quality review. Each task is a call transcript. An agent looks up the interaction record, searches the QA rubric and compliance policy, scores the call, and asks to file a disposition. A human approves or rejects that request before anything is filed.
+The scenario is contact center quality review. Each task is a call transcript. An agent looks up the interaction record, searches the QA rubric and compliance policy, scores the call, and asks to file a disposition. A human approves or rejects that request before anything is filed.
 
 It runs on a laptop with k3d and on DigitalOcean Kubernetes from the same Helm chart. All call data is synthetic.
 
@@ -14,7 +14,9 @@ flowchart LR
   subgraph cluster[Kubernetes cluster]
     dash --> api[Control API<br/>FastAPI]
     api --> redis[(Redis Streams<br/>queue, live state, events)]
-    redis --> agents[Agent fleet<br/>StatefulSet of 10]
+    redis --> agents[Agent fleet<br/>StatefulSet, 3 to 10]
+    keda[KEDA autoscaler] -.->|reads queue depth| redis
+    keda -.->|sets fleet size| agents
     agents --> tools[MCP tool service]
     agents --> gw[LiteLLM gateway<br/>one key and spend cap per agent]
     tools --> redis
@@ -29,6 +31,7 @@ flowchart LR
 | Control API | The only way in: submit work, read fleet state, follow the event stream, approve or reject writes. API key required |
 | Redis | Task queue (Streams with a consumer group), live agent state, event log |
 | Agent fleet | StatefulSet `agent-0` to `agent-9`, one image. Each agent pulls tasks, calls the model through the gateway and tools through MCP |
+| KEDA | Sizes the fleet from the queue: between 3 and 10 agents. The only component not built in this repo, installed by the same `make` commands |
 | MCP tool service | Policy and rubric search, a mock CCaaS interaction lookup, and a write tool that only ever creates an approval request |
 | LiteLLM gateway | Maps model aliases to OpenRouter routes. Every agent has its own key with a spend cap, rate limit and model allowlist |
 | Postgres | The gateway's keys and spend records |
@@ -45,9 +48,13 @@ Agents hold no database credentials and never call the control API. They emit ev
 
 `make smoke` proves the network policy by having an agent pod try, and fail, to reach Postgres and the control API.
 
-## Reliability behaviour
+## Scaling and recovery
 
-- A task claimed by an agent that dies is adopted by another agent after an idle window.
+**The fleet follows the queue.** KEDA reads two numbers from the task stream: calls waiting and calls in hand. It adds one agent for every four calls waiting, up to 10, and keeps one agent for every call in hand so that nobody busy is removed. After the queue has been quiet for a minute the fleet returns to 3. An agent that is removed finishes its call first.
+
+**Agents can be killed on purpose.** Each seat on the dashboard has a Crash control that makes that agent exit abruptly, mid-task if it has one. `make kill AGENT=3` deletes the pod outright. Either way Kubernetes brings the agent back under the same name and another agent adopts the call it dropped. The dashboard needs no Kubernetes permissions for this: it leaves a note in Redis that the agent acts on.
+
+- A working agent renews the lease on its task with every heartbeat. A task whose lease lapses for 20 seconds is adopted by another agent.
 - A task that keeps failing is dead-lettered after three deliveries.
 - If the tool service is unreachable, the agent returns the task to the queue instead of failing it.
 
@@ -70,7 +77,8 @@ The same composer generates a single new call on demand, with its answer key hel
 
 ## Dashboard
 
-- A seat per agent showing its state and current task.
+- A statement of what the fleet does and where it is running, and a strip showing how many calls are waiting, being reviewed, awaiting a person, and filed.
+- A seat per agent showing its state, current task, uptime and totals, with a Crash control. Seats the autoscaler has not filled are shown empty.
 - Generate a call by type, or paste a transcript, and score it.
 - A review view with the call beside the agent's steps, what each tool returned, what it asked to file, the answer key and the approve and reject controls.
 - A model picker backed by a curated catalog with list prices and a note for and against each model. A change applies to the next task; no redeploy.
@@ -135,7 +143,7 @@ This is a working deployment on managed Kubernetes with synthetic data, not a pr
 
 - No public endpoint, TLS or single sign-on. Access is a port-forward and one shared API key.
 - Redis and Postgres are single instances with no persistence or backup. Run history is lost on restart.
-- No autoscaling yet. The fleet is a fixed size; scaling on queue depth with KEDA is the planned next step.
+- Autoscaling covers the agents only. The cluster itself is a fixed three nodes, and the other services run one replica each.
 - No tracing or metrics stack. The dashboard and the gateway's spend records are the only observability.
 - Secrets are created by a script from a local `.env`, not managed by a secret store.
 - Image tags are commit SHAs but images are not signed or scanned.

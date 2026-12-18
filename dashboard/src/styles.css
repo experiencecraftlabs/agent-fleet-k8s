@@ -768,7 +768,7 @@ header {
   color: var(--muted);
 }
 
-.seat-crash {
+.seat button.seat-crash {
   justify-self: start;
   margin-top: 0.3rem;
   color: var(--blocked);
