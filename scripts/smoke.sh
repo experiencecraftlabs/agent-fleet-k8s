@@ -61,6 +61,12 @@ done
 [ "$AGENTS" -ge 1 ] || { echo "FAIL: no agent heartbeats in Redis"; exit 1; }
 echo "ok   $AGENTS agents reporting heartbeats"
 
+AGENT0_KEY="$(k get secret "${AGENT_KEYS_SECRET:-agent-fleet-agent-keys}" -o go-template='{{index .data "agent-0"}}' | base64 --decode)"
+INFO="$(curl -sS -H "Authorization: Bearer $MASTER" "$BASE/key/info?key=$AGENT0_KEY")"
+BUDGET="$(echo "$INFO" | grep -o '"max_budget": *[0-9.eE+-]*' | head -1 | sed 's/.*: *//')"
+[ -n "$BUDGET" ] || { echo "FAIL: agent-0 key has no budget registered at the gateway"; echo "$INFO" | head -c 400; echo; exit 1; }
+echo "ok   agent-0 key registered with a spend ceiling of \$$BUDGET"
+
 TID="smoke-$(date +%s)"
 k exec -i "deploy/${RELEASE}-redis" -- redis-cli -x XADD fleet:tasks '*' task_id "$TID" input \
   < samples/transcript-001.txt >/dev/null

@@ -49,9 +49,15 @@ agents:
   claimIdleMs: 60000
   # Applied to every agent's gateway key by the registration job.
   key:
-    maxBudgetUsd: 1.0
+    # Spend ceiling per agent. Worst case for the fleet is this times the
+    # number of keys (20 by default): $2.
+    maxBudgetUsd: 0.10
     rpmLimit: 30
     models: ["agent-default"]
+    # Per-agent ceilings, keyed by pod name. Example, for showing an agent
+    # run out of budget while its peers keep working:
+    #   agent-3: {maxBudgetUsd: 0.001}
+    overrides: {}
   resources:
     requests: {cpu: 50m, memory: 128Mi}
     limits: {memory: 256Mi}

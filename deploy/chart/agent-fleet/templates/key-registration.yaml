@@ -16,9 +16,17 @@ data:
       i=$((i+1)); [ "$i" -gt 120 ] && { echo "gateway never became ready"; exit 1; }
       sleep 3
     done
-    LIMITS='"models":{{ toJson .Values.agents.key.models }},"max_budget":{{ .Values.agents.key.maxBudgetUsd }},"rpm_limit":{{ .Values.agents.key.rpmLimit }}'
+    budget_for() {
+      case "$1" in
+        {{- range $name, $o := .Values.agents.key.overrides }}
+        {{ $name }}) echo "{{ $o.maxBudgetUsd }}" ;;
+        {{- end }}
+        *) echo "{{ .Values.agents.key.maxBudgetUsd }}" ;;
+      esac
+    }
     for f in /keys/agent-*; do
       name="$(basename "$f")"; key="$(cat "$f")"
+      LIMITS="\"models\":{{ toJson .Values.agents.key.models | replace "\"" "\\\"" }},\"max_budget\":$(budget_for "$name"),\"rpm_limit\":{{ .Values.agents.key.rpmLimit }}"
       body="{\"key\":\"$key\",\"key_alias\":\"$name\",\"metadata\":{\"agent\":\"$name\"},$LIMITS}"
       code="$(curl -s -o /tmp/out -w '%{http_code}' -X POST "$GW/key/generate" \
         -H "Authorization: Bearer $LITELLM_MASTER_KEY" -H 'Content-Type: application/json' -d "$body")"
@@ -27,9 +35,9 @@ data:
           -H "Authorization: Bearer $LITELLM_MASTER_KEY" -H 'Content-Type: application/json' \
           -d "{\"key\":\"$key\",$LIMITS}")"
         [ "$code" = 200 ] || { echo "failed to register $name (HTTP $code):"; head -c 400 /tmp/out; echo; exit 1; }
-        echo "updated $name"
+        echo "updated $name (budget \$$(budget_for "$name"))"
       else
-        echo "registered $name"
+        echo "registered $name (budget \$$(budget_for "$name"))"
       fi
     done
 ---

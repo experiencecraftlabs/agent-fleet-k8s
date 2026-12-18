@@ -7,3 +7,6 @@ gateway:
       mock: "SUMMARY: mock. QA SCORE: 3. COMPLIANCE: mock. DISPOSITION: resolved."
 agents:
   replicas: 2
+  key:
+    overrides:
+      agent-1: {maxBudgetUsd: 0.001}
