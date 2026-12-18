@@ -1,0 +1,450 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Agent,
+  Approval,
+  Client,
+  FleetEvent,
+  Summary,
+  Task,
+  TaskDetail,
+  Unauthorized,
+  makeClient,
+} from "./api";
+
+const SAMPLE = `[Synthetic call transcript. All names and numbers are invented.]
+Interaction ID: INT-1001
+Agent: Thank you for calling Northwind Utilities, this is Dana. This call may be recorded for quality. How can I help?
+Customer: Hi, my bill doubled this month and nobody warned me.
+Agent: I'm sorry about that. Can I get your account number?
+Customer: It's 4471-2209.
+Agent: Thanks. I can see a rate change took effect on the first, and your usage was up eleven percent. I can set up a payment plan over three months if that helps.
+Customer: I guess. Nobody told me about the rate change though.
+Agent: I understand. A notice went out by email in October. I've set up the plan; the first payment of 62 dollars is due on the fifteenth. Anything else?
+Customer: No, that's it.
+Agent: Thanks for calling Northwind.`;
+
+const KEY_STORE = "fleet-api-key";
+
+function clock(ts: number | string | undefined): string {
+  const n = Number(ts);
+  if (!n) return "";
+  return new Date(n * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+}
+
+function describe(e: FleetEvent): string {
+  const d = e.data as Record<string, string | number | undefined>;
+  switch (e.type) {
+    case "task.submitted":
+      return "Task submitted";
+    case "task.started":
+      return Number(d.attempt) > 1 ? `Picked up again (attempt ${d.attempt})` : "Picked up";
+    case "task.completed":
+      return `Completed in ${d.seconds}s, ${d.tool_calls ?? 0} tool calls`;
+    case "task.failed":
+      return `Failed: ${d.detail ?? d.reason}`;
+    case "task.dead":
+      return "Gave up after repeated deliveries";
+    case "tool.started":
+      return `Calling ${d.tool}`;
+    case "tool.finished":
+      return `${d.tool} returned`;
+    case "agent.blocked":
+      return `Refused: ${d.reason}. Task handed back`;
+    case "agent.online":
+      return "Came online";
+    case "agent.offline":
+      return "Went offline";
+    case "approval.requested":
+      return `Asked to file ${d.interaction_id} as ${d.disposition}`;
+    case "approval.approved":
+      return `Approved ${d.interaction_id}`;
+    case "approval.rejected":
+      return `Rejected ${d.interaction_id}`;
+    default:
+      return e.type;
+  }
+}
+
+function KeyGate({ onKey, rejected }: { onKey: (k: string) => void; rejected: boolean }) {
+  const [value, setValue] = useState("");
+  return (
+    <main className="gate">
+      <h1>Agent fleet</h1>
+      <p>Enter the control API key to see the fleet.</p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (value.trim()) onKey(value.trim());
+        }}
+      >
+        <label htmlFor="key">API key</label>
+        <input id="key" type="password" autoFocus value={value} onChange={(e) => setValue(e.target.value)} />
+        <button type="submit">Open dashboard</button>
+      </form>
+      {rejected && <p className="problem">That key was not accepted. Run `make key` to print the current one.</p>}
+    </main>
+  );
+}
+
+function Seats({ agents }: { agents: Agent[] }) {
+  if (agents.length === 0) {
+    return <p className="empty">No agents are reporting. Check that the fleet is running with `make status`.</p>;
+  }
+  return (
+    <ol className="seats">
+      {agents.map((a) => (
+        <li key={a.name} className={`seat seat-${a.state}`}>
+          <span className="seat-name">{a.name}</span>
+          <span className="seat-state">{a.state}</span>
+          <span className="seat-task">
+            {a.task_id || (a.state === "blocked" ? "refused by the gateway, stepping aside" : "waiting for work")}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function Submit({ client, onSubmitted }: { client: Client; onSubmitted: (id: string) => void }) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+
+  async function send() {
+    setBusy(true);
+    setProblem("");
+    try {
+      const { task_id } = await client.submit(text);
+      setText("");
+      onSubmitted(task_id);
+    } catch (err) {
+      setProblem(err instanceof Error ? err.message : "The task could not be queued.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="panel">
+      <h2>Send a call for review</h2>
+      <textarea
+        aria-label="Call transcript"
+        placeholder="Paste a call transcript, including its Interaction ID."
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        rows={7}
+      />
+      <div className="row">
+        <button type="button" onClick={send} disabled={busy || !text.trim()}>
+          Queue for review
+        </button>
+        <button type="button" className="quiet" onClick={() => setText(SAMPLE)}>
+          Use the sample call
+        </button>
+      </div>
+      {problem && <p className="problem">{problem}</p>}
+    </section>
+  );
+}
+
+function Tasks({ tasks, selected, onSelect }: { tasks: Task[]; selected: string; onSelect: (id: string) => void }) {
+  return (
+    <section className="panel">
+      <h2>Reviews</h2>
+      {tasks.length === 0 ? (
+        <p className="empty">Nothing has been sent yet. Queue the sample call to watch an agent work.</p>
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th>Task</th>
+              <th>Status</th>
+              <th>Agent</th>
+              <th className="num">Tool calls</th>
+              <th className="num">Tokens</th>
+              <th className="num">Seconds</th>
+            </tr>
+          </thead>
+          <tbody>
+            {tasks.map((t) => (
+              <tr key={t.task_id} className={t.task_id === selected ? "selected" : ""}>
+                <td>
+                  <button type="button" className="link" onClick={() => onSelect(t.task_id)}>
+                    {t.task_id}
+                  </button>
+                </td>
+                <td>
+                  <span className={`status status-${t.status}`}>{t.status}</span>
+                </td>
+                <td>{t.agent || ""}</td>
+                <td className="num">{t.tool_calls ?? ""}</td>
+                <td className="num">{t.tokens_in ? Number(t.tokens_in) + Number(t.tokens_out ?? 0) : ""}</td>
+                <td className="num">{t.seconds ?? ""}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
+function Detail({ detail, onClose }: { detail: TaskDetail; onClose: () => void }) {
+  return (
+    <section className="panel detail">
+      <div className="row spread">
+        <h2>{detail.task_id}</h2>
+        <button type="button" className="quiet" onClick={onClose}>
+          Close
+        </button>
+      </div>
+      <ol className="timeline">
+        {detail.events.map((e) => (
+          <li key={e.id}>
+            <time>{clock(e.ts)}</time>
+            <span className="who">{e.agent || "control"}</span>
+            <span>{describe(e)}</span>
+          </li>
+        ))}
+      </ol>
+      {detail.error && <p className="problem">{detail.error}</p>}
+      {detail.output && (
+        <>
+          <h3>Agent's review</h3>
+          <pre>{detail.output}</pre>
+        </>
+      )}
+    </section>
+  );
+}
+
+function Approvals({ approvals, client, refresh }: { approvals: Approval[]; client: Client; refresh: () => void }) {
+  const [problem, setProblem] = useState("");
+  const pending = approvals.filter((a) => a.status === "pending");
+  const decided = approvals.filter((a) => a.status !== "pending").slice(0, 5);
+
+  async function decide(id: string, decision: "approve" | "reject") {
+    setProblem("");
+    try {
+      await client.decide(id, decision);
+    } catch (err) {
+      setProblem(err instanceof Error ? err.message : "The decision was not saved.");
+    }
+    refresh();
+  }
+
+  return (
+    <section className="panel">
+      <h2>Waiting for your approval</h2>
+      {pending.length === 0 && (
+        <p className="empty">Nothing is waiting. Agents cannot file a result until you approve it here.</p>
+      )}
+      <ul className="approvals">
+        {pending.map((a) => (
+          <li key={a.approval_id}>
+            <p className="ask">
+              File <strong>{a.interaction_id}</strong> as <strong>{a.disposition}</strong>, QA score {a.qa_score} of 5
+            </p>
+            <p className="notes">{a.notes}</p>
+            <div className="row">
+              <button type="button" onClick={() => decide(a.approval_id, "approve")}>
+                Approve
+              </button>
+              <button type="button" className="quiet" onClick={() => decide(a.approval_id, "reject")}>
+                Reject
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {problem && <p className="problem">{problem}</p>}
+      {decided.length > 0 && (
+        <>
+          <h3>Recent decisions</h3>
+          <ul className="decided">
+            {decided.map((a) => (
+              <li key={a.approval_id}>
+                <span className={`status status-${a.status}`}>{a.status}</span> {a.interaction_id} as {a.disposition}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}
+
+function Feed({ events, live }: { events: FleetEvent[]; live: boolean }) {
+  return (
+    <section className="panel">
+      <div className="row spread">
+        <h2>Activity</h2>
+        <span className={live ? "live on" : "live"}>{live ? "live" : "reconnecting"}</span>
+      </div>
+      {events.length === 0 && <p className="empty">Activity appears here as agents work.</p>}
+      <ol className="feed">
+        {events.map((e) => (
+          <li key={e.id}>
+            <time>{clock(e.ts)}</time>
+            <span className="who">{e.agent || "control"}</span>
+            <span>
+              {describe(e)}
+              {e.task_id && !e.type.startsWith("approval") ? ` (${e.task_id})` : ""}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function Dashboard({ client, onUnauthorized }: { client: Client; onUnauthorized: () => void }) {
+  const [agents, setAgents] = useState<Agent[]>([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [approvals, setApprovals] = useState<Approval[]>([]);
+  const [summary, setSummary] = useState<Summary | null>(null);
+  const [events, setEvents] = useState<FleetEvent[]>([]);
+  const [live, setLive] = useState(false);
+  const [selected, setSelected] = useState("");
+  const [detail, setDetail] = useState<TaskDetail | null>(null);
+  const [problem, setProblem] = useState("");
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
+
+  const refresh = useCallback(async () => {
+    try {
+      const [a, t, p, s] = await Promise.all([client.agents(), client.tasks(), client.approvals(), client.summary()]);
+      setAgents(a);
+      setTasks(t);
+      setApprovals(p);
+      setSummary(s);
+      setProblem("");
+      if (selectedRef.current) setDetail(await client.task(selectedRef.current));
+    } catch (err) {
+      if (err instanceof Unauthorized) onUnauthorized();
+      else setProblem("The control API is not answering. Retrying.");
+    }
+  }, [client, onUnauthorized]);
+
+  useEffect(() => {
+    refresh();
+    const timer = setInterval(refresh, 2000);
+    return () => clearInterval(timer);
+  }, [refresh]);
+
+  useEffect(() => {
+    const stop = new AbortController();
+    let cancelled = false;
+    (async () => {
+      while (!cancelled) {
+        try {
+          setLive(true);
+          await client.follow((e) => setEvents((prev) => [e, ...prev.filter((x) => x.id !== e.id)].slice(0, 80)), stop.signal);
+        } catch (err) {
+          if (err instanceof Unauthorized) return onUnauthorized();
+        }
+        setLive(false);
+        if (!cancelled) await new Promise((r) => setTimeout(r, 2000));
+      }
+    })();
+    return () => {
+      cancelled = true;
+      stop.abort();
+    };
+  }, [client, onUnauthorized]);
+
+  async function select(id: string) {
+    setSelected(id);
+    try {
+      setDetail(await client.task(id));
+    } catch {
+      setDetail(null);
+    }
+  }
+
+  const count = (s: string) => summary?.tasks[s] ?? 0;
+  const working = agents.filter((a) => a.state === "working").length;
+
+  return (
+    <main className="dash">
+      <header>
+        <h1>Agent fleet</h1>
+        <dl className="tally">
+          <div>
+            <dt>Agents working</dt>
+            <dd>
+              {working} of {agents.length}
+            </dd>
+          </div>
+          <div>
+            <dt>Waiting in queue</dt>
+            <dd>{summary?.queue.waiting ?? 0}</dd>
+          </div>
+          <div>
+            <dt>Completed</dt>
+            <dd>{count("completed")}</dd>
+          </div>
+          <div>
+            <dt>Failed</dt>
+            <dd>{count("failed") + count("dead")}</dd>
+          </div>
+          <div>
+            <dt>Awaiting approval</dt>
+            <dd>{summary?.approvals_pending ?? 0}</dd>
+          </div>
+          <div>
+            <dt>Tokens used</dt>
+            <dd>{(summary?.tokens ?? 0).toLocaleString()}</dd>
+          </div>
+        </dl>
+      </header>
+
+      {problem && <p className="problem banner">{problem}</p>}
+
+      <Seats agents={agents} />
+
+      <div className="columns">
+        <div className="col">
+          <Submit client={client} onSubmitted={select} />
+          <Tasks tasks={tasks} selected={selected} onSelect={select} />
+          {detail && (
+            <Detail
+              detail={detail}
+              onClose={() => {
+                setSelected("");
+                setDetail(null);
+              }}
+            />
+          )}
+        </div>
+        <div className="col">
+          <Approvals approvals={approvals} client={client} refresh={refresh} />
+          <Feed events={events} live={live} />
+        </div>
+      </div>
+    </main>
+  );
+}
+
+export default function App() {
+  const [key, setKey] = useState(() => sessionStorage.getItem(KEY_STORE) ?? "");
+  const [rejected, setRejected] = useState(false);
+  const [client, setClient] = useState<Client | null>(() => (key ? makeClient(key) : null));
+
+  const accept = (k: string) => {
+    sessionStorage.setItem(KEY_STORE, k);
+    setKey(k);
+    setRejected(false);
+    setClient(makeClient(k));
+  };
+
+  const unauthorized = useCallback(() => {
+    sessionStorage.removeItem(KEY_STORE);
+    setKey("");
+    setClient(null);
+    setRejected(true);
+  }, []);
+
+  if (!client) return <KeyGate onKey={accept} rejected={rejected} />;
+  return <Dashboard client={client} onUnauthorized={unauthorized} />;
+}

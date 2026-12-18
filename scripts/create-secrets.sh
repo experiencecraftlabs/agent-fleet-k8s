@@ -20,6 +20,8 @@ existing() { k get secret "$NAME" -o "jsonpath={.data.$1}" 2>/dev/null | base64 
 
 MASTER="$(existing LITELLM_MASTER_KEY)"
 PGPASS="$(existing POSTGRES_PASSWORD)"
+CONTROL="$(existing CONTROL_API_KEY)"
+[ -n "$CONTROL" ] || CONTROL="fleet-$(openssl rand -hex 20)"
 [ -n "$MASTER" ] || MASTER="sk-$(openssl rand -hex 24)"
 [ -n "$PGPASS" ] || PGPASS="$(openssl rand -hex 24)"
 
@@ -31,6 +33,7 @@ trap 'rm -f "$TMP" "$TMP2"' EXIT
   echo "OPENROUTER_API_KEY=$OPENROUTER_API_KEY"
   echo "LITELLM_MASTER_KEY=$MASTER"
   echo "POSTGRES_PASSWORD=$PGPASS"
+  echo "CONTROL_API_KEY=$CONTROL"
 } > "$TMP"
 
 k create secret generic "$NAME" --from-env-file="$TMP" --dry-run=client -o yaml \

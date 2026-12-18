@@ -1,0 +1,392 @@
+/* A supervisor's wallboard: the floor of seats is the one loud element,
+   everything else stays quiet so state changes are what the eye catches. */
+:root {
+  --floor: #eef1f4;
+  --ink: #14213d;
+  --muted: #5b6779;
+  --panel: #ffffff;
+  --rule: #c9d1db;
+  --idle: #0e7c7b;
+  --working: #f2a900;
+  --blocked: #b3261e;
+  --focus: #1b5fd9;
+  font-family: "Avenir Next", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.45;
+  color: var(--ink);
+  background: var(--floor);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+h1 {
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+h2 {
+  font-size: 1.125rem;
+  font-weight: 650;
+}
+
+h3 {
+  font-size: 0.9375rem;
+  font-weight: 650;
+  margin-top: 1rem;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+button {
+  font: inherit;
+  font-weight: 600;
+  color: #fff;
+  background: var(--ink);
+  border: 2px solid var(--ink);
+  padding: 0.45rem 0.9rem;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+button.quiet {
+  color: var(--ink);
+  background: transparent;
+}
+
+button.link {
+  color: var(--ink);
+  background: none;
+  border: none;
+  padding: 0;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+input,
+textarea {
+  font: inherit;
+  color: var(--ink);
+  width: 100%;
+  padding: 0.5rem 0.6rem;
+  border: 2px solid var(--rule);
+  background: #fff;
+}
+
+textarea {
+  resize: vertical;
+  font-size: 0.875rem;
+}
+
+.row {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.row.spread {
+  justify-content: space-between;
+}
+
+.problem {
+  color: var(--blocked);
+  font-weight: 600;
+}
+
+.problem.banner {
+  padding: 0.6rem 0.9rem;
+  border-left: 6px solid var(--blocked);
+  background: #fff;
+}
+
+.empty {
+  color: var(--muted);
+}
+
+/* Key entry */
+.gate {
+  max-width: 26rem;
+  margin: 18vh auto 0;
+  padding: 0 1.25rem;
+  display: grid;
+  gap: 1rem;
+}
+
+.gate form {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.gate label {
+  font-weight: 600;
+}
+
+/* Dashboard frame */
+.dash {
+  max-width: 88rem;
+  margin: 0 auto;
+  padding: 1.5rem 1.25rem 3rem;
+  display: grid;
+  gap: 1.25rem;
+}
+
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+  border-bottom: 3px solid var(--ink);
+  padding-bottom: 0.9rem;
+}
+
+.tally {
+  display: flex;
+  gap: 1.75rem;
+  flex-wrap: wrap;
+  margin: 0;
+}
+
+.tally dt {
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.tally dd {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The floor: one seat per agent */
+.seats {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7.75rem, 1fr));
+  gap: 0.6rem;
+}
+
+.seat {
+  background: var(--panel);
+  border-top: 10px solid var(--idle);
+  padding: 0.6rem 0.7rem 0.7rem;
+  display: grid;
+  gap: 0.1rem;
+  min-height: 6.25rem;
+}
+
+.seat-name {
+  font-size: 1.125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.seat-state {
+  font-weight: 600;
+  color: var(--idle);
+}
+
+.seat-task {
+  font-size: 0.8125rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.seat-working {
+  border-top-color: var(--working);
+  background: #fff8e1;
+}
+
+.seat-working .seat-state {
+  color: #8a5a00;
+}
+
+.seat-working .seat-task {
+  color: var(--ink);
+}
+
+.seat-blocked {
+  border-top-color: var(--blocked);
+  background: #fdecea;
+}
+
+.seat-blocked .seat-state {
+  color: var(--blocked);
+}
+
+/* Columns */
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.col {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.panel {
+  background: var(--panel);
+  padding: 1rem 1.1rem 1.2rem;
+  display: grid;
+  gap: 0.75rem;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+}
+
+th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  border-bottom: 2px solid var(--rule);
+  padding: 0.3rem 0.5rem 0.3rem 0;
+}
+
+td {
+  border-bottom: 1px solid var(--rule);
+  padding: 0.45rem 0.5rem 0.45rem 0;
+  vertical-align: top;
+}
+
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+tr.selected td {
+  background: #f3f6fa;
+}
+
+.status {
+  font-weight: 600;
+}
+
+.status-completed,
+.status-approved {
+  color: var(--idle);
+}
+
+.status-running,
+.status-queued,
+.status-pending {
+  color: #8a5a00;
+}
+
+.status-failed,
+.status-dead,
+.status-rejected {
+  color: var(--blocked);
+}
+
+.timeline,
+.feed,
+.approvals,
+.decided {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.timeline li,
+.feed li {
+  display: grid;
+  grid-template-columns: 4.75rem 5rem minmax(0, 1fr);
+  gap: 0.5rem;
+  padding: 0.3rem 0;
+  border-bottom: 1px solid var(--rule);
+  font-size: 0.9375rem;
+}
+
+.feed {
+  max-height: 26rem;
+  overflow-y: auto;
+}
+
+time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.who {
+  font-weight: 600;
+}
+
+pre {
+  margin: 0;
+  white-space: pre-wrap;
+  font: inherit;
+  font-size: 0.9375rem;
+  max-width: 75ch;
+  border-left: 4px solid var(--rule);
+  padding-left: 0.9rem;
+}
+
+.approvals li {
+  border-left: 6px solid var(--working);
+  padding: 0.2rem 0 0.4rem 0.8rem;
+  display: grid;
+  gap: 0.45rem;
+  margin-bottom: 0.9rem;
+}
+
+.notes {
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.decided li {
+  font-size: 0.9375rem;
+  padding: 0.2rem 0;
+}
+
+.live {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--blocked);
+}
+
+.live.on {
+  color: var(--idle);
+}
+
+@media (max-width: 60rem) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  header {
+    align-items: start;
+  }
+}

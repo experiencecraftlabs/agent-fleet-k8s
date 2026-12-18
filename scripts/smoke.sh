@@ -67,9 +67,32 @@ BUDGET="$(echo "$INFO" | grep -o '"max_budget": *[0-9.eE+-]*' | head -1 | sed 's
 [ -n "$BUDGET" ] || { echo "FAIL: agent-0 key has no budget registered at the gateway"; echo "$INFO" | head -c 400; echo; exit 1; }
 echo "ok   agent-0 key registered with a spend ceiling of \$$BUDGET"
 
+# --- the front door: dashboard -> nginx proxy -> control API -> queue -> agent
+DPORT="${DASH_PORT:-14080}"
+k port-forward "svc/${RELEASE}-dashboard" "${DPORT}:8080" >/dev/null 2>&1 &
+PF2=$!
+trap 'kill $PF $PF2 2>/dev/null || true' EXIT
+DASH="http://127.0.0.1:${DPORT}"
+for i in $(seq 1 30); do
+  curl -fsS "$DASH/healthz" >/dev/null 2>&1 && break
+  [ "$i" = 30 ] && { echo "FAIL: dashboard not reachable on $DASH"; exit 1; }
+  sleep 1
+done
+curl -fsS "$DASH/" | grep -q '<div id="root">' || { echo "FAIL: dashboard did not serve the app"; exit 1; }
+echo "ok   dashboard serving"
+
+CONTROL="$(get CONTROL_API_KEY)"
+code="$(curl -s -o /dev/null -w '%{http_code}' "$DASH/api/agents")"
+[ "$code" = 401 ] || { echo "FAIL: control API answered $code without a key, expected 401"; exit 1; }
+echo "ok   control API rejects calls without a key"
+
 TID="smoke-$(date +%s)"
-k exec -i "deploy/${RELEASE}-redis" -- redis-cli -x XADD fleet:tasks '*' task_id "$TID" input \
-  < samples/transcript-001.txt >/dev/null
+BODY="$(TID="$TID" python3 -c 'import json,os,sys; print(json.dumps({"task_id": os.environ["TID"], "input": sys.stdin.read()}))' < samples/transcript-001.txt)"
+code="$(curl -s -o /dev/null -w '%{http_code}' -X POST "$DASH/api/tasks" \
+  -H "Authorization: Bearer $CONTROL" -H 'Content-Type: application/json' -d "$BODY")"
+[ "$code" = 202 ] || { echo "FAIL: submitting a task through the dashboard returned $code"; exit 1; }
+echo "ok   task $TID submitted through the dashboard"
+
 STATUS=""
 for i in $(seq 1 90); do
   STATUS="$(rc HGET "fleet:task:$TID" status)"
@@ -82,6 +105,9 @@ if [ "$STATUS" != completed ]; then
   exit 1
 fi
 echo "ok   task $TID completed by $(rc HGET "fleet:task:$TID" agent) in $(rc HGET "fleet:task:$TID" seconds)s"
+curl -fsS -H "Authorization: Bearer $CONTROL" "$DASH/api/tasks/$TID" | grep -q '"task.completed"' \
+  || { echo "FAIL: control API does not show the task's completion event"; exit 1; }
+echo "ok   control API reports the task and its event timeline"
 TOOLS="$(rc HGET "fleet:task:$TID" tools_available)"
 [ "${TOOLS:-0}" -ge 1 ] || { echo "FAIL: the agent reached no tools (tools_available=${TOOLS:-0})"; exit 1; }
 echo "ok   agent had $TOOLS tools from the tool service and made $(rc HGET "fleet:task:$TID" tool_calls) tool calls"
