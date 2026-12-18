@@ -36,6 +36,14 @@ make local-down             # delete the cluster
 
 Other targets: `make logs` tails the agents, `make test` runs the agent unit tests, `make status` shows what is running.
 
+## The evaluation set
+
+`deploy/chart/agent-fleet/files/calls.json` holds 40 synthetic calls: 5 call types x 4 compliance outcomes x 2 difficulties. Each has an answer key (expected disposition and which checks it misses) and a matching record in the mock CCaaS data.
+
+The calls are composed from scripted segments by `dataset/build.py`, so a call's label follows from the segments it contains. `make dataset` regenerates the file; a unit test fails if the committed file and the builder disagree.
+
+On the dashboard, "Queue all 40 sample calls" runs the set, and "Agreement with the answer key" shows how many finished reviews chose the expected disposition, split by difficulty, with a link to each disagreement.
+
 ## Choosing the model
 
 Agents call an alias (`agent-default`), never a provider model. The gateway maps the alias to an OpenRouter route, so changing models never touches agent code.
@@ -57,6 +65,7 @@ dashboard/                 React dashboard, served by nginx
 tools/                     MCP tool service, knowledge documents and mock CCaaS data
 deploy/chart/agent-fleet   Helm chart for everything that runs in the cluster
 deploy/local/k3d.yaml      Local cluster definition
+dataset/                   Builder for the 40-call evaluation set
 scripts/                   Secret creation and smoke test
 samples/                   Synthetic call transcripts
 docs/plan.md               Approved plan
