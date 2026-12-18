@@ -26,6 +26,12 @@ data:
         proxy_read_timeout 1h;
       }
 
+      # The page itself is never cached, so an upgrade shows up on a normal
+      # refresh. The hashed asset files it points to are safe to cache.
+      location = /index.html {
+        add_header Cache-Control "no-store";
+      }
+
       location / {
         try_files $uri /index.html;
       }
@@ -63,6 +69,8 @@ spec:
       labels:
         app.kubernetes.io/name: dashboard
         app.kubernetes.io/instance: {{ .Release.Name }}
+      annotations:
+        checksum/nginx: {{ include (print $.Template.BasePath "/dashboard.yaml") . | sha256sum }}
     spec:
       automountServiceAccountToken: false
       {{- with .Values.imagePullSecrets }}
