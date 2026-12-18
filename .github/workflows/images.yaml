@@ -1,8 +1,9 @@
 name: images
 on:
+  # Every commit on main gets all four images, tagged with its SHA, because
+  # `make up` deploys by the SHA you have checked out.
   push:
     branches: [main]
-    paths: ["agent/**", "tools/**", "api/**", "dashboard/**", ".github/workflows/images.yaml"]
   workflow_dispatch:
 
 permissions:
