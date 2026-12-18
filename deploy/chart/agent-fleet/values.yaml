@@ -23,11 +23,16 @@ redis:
 gateway:
   image: ghcr.io/berriai/litellm-database:main-stable
   replicas: 1
-  # Model alias the agents call, and the OpenRouter route behind it.
-  # openrouter/auto always exists; pin an explicit model once agents land.
+  # Agents never name a provider model. They call an alias; this list maps each
+  # alias to an OpenRouter route ("openrouter/" + the model ID on openrouter.ai).
+  #   openrouter/openrouter/free              any free model, chosen by OpenRouter
+  #   openrouter/<vendor>/<model>:free        one specific free model
+  #   openrouter/<vendor>/<model>             a paid model
+  # Add more aliases here, then point agents at them in agents.profiles and
+  # allow them in agents.key.models.
   models:
     - alias: agent-default
-      route: openrouter/openrouter/auto
+      route: openrouter/openrouter/free
   resources:
     requests: {cpu: 100m, memory: 512Mi}
     limits: {memory: 1536Mi}

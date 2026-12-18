@@ -32,6 +32,17 @@ make local-down             # delete the cluster
 
 Other targets: `make logs` tails the agents, `make test` runs the agent unit tests, `make status` shows what is running.
 
+## Choosing the model
+
+Agents call an alias (`agent-default`), never a provider model. The gateway maps the alias to an OpenRouter route, so changing models never touches agent code.
+
+- Default: `openrouter/free`, which lets OpenRouter pick any free model.
+- One-off: `make local-up MODEL=<vendor>/<model>:free` (any model ID from openrouter.ai).
+- Lasting: set `gateway.models` in `deploy/chart/agent-fleet/values-local.yaml`.
+- Per agent: add a second alias under `gateway.models`, allow it in `agents.key.models`, and set `model` for that agent under `agents.profiles.overrides`.
+
+`make model` shows what is live. Free models are capped per OpenRouter account (requests per minute and per day), so use a paid model for load tests and for the budget demo, where spend has to be non-zero.
+
 ## Layout
 
 ```

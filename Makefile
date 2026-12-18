@@ -11,14 +11,21 @@ AGENT_TAG   := $(shell cat agent/worker.py agent/requirements.txt agent/Dockerfi
 AGENT_IMAGE := agent-fleet/agent:$(AGENT_TAG)
 # Extra Helm flags, e.g. EXTRA_VALUES="-f deploy/chart/agent-fleet/values-ci.yaml"
 EXTRA_VALUES ?=
+# One-off model choice for the agent-default alias: an OpenRouter model ID.
+#   make local-up MODEL=openrouter/free
+#   make local-up MODEL=<vendor>/<model>:free
+# For a lasting choice, set gateway.models in values-local.yaml instead.
+MODEL ?=
+MODEL_FLAG := $(if $(MODEL),--set-string 'gateway.models[0].route=openrouter/$(MODEL)',)
 
-.PHONY: help check-tools lint images test local-up local-down status smoke logs
+.PHONY: help check-tools lint images test local-up local-down status smoke logs model
 
 help:
 	@echo "make local-up    create the k3d cluster and install the platform layer"
 	@echo "make smoke       verify the gateway end to end"
 	@echo "make status      show pods, services and volumes"
 	@echo "make local-down  delete the k3d cluster"
+	@echo "make model       show which model each alias routes to"
 	@echo "make logs        tail the agents' logs"
 	@echo "make test        run the agent unit tests (needs agent/requirements-dev.txt installed)"
 	@echo "make lint        lint and render the chart"
@@ -40,7 +47,7 @@ local-up: check-tools
 	KUBE_CONTEXT=$(LOCAL_CTX) NAMESPACE=$(NS) bash scripts/create-secrets.sh
 	$(MAKE) images
 	helm upgrade --install $(RELEASE) $(CHART) --kube-context $(LOCAL_CTX) -n $(NS) \
-	  -f $(CHART)/values-local.yaml $(EXTRA_VALUES) --set agents.image=$(AGENT_IMAGE) \
+	  -f $(CHART)/values-local.yaml $(EXTRA_VALUES) $(MODEL_FLAG) --set agents.image=$(AGENT_IMAGE) \
 	  --wait --timeout 15m
 
 images:
@@ -61,3 +68,6 @@ status:
 
 local-down:
 	k3d cluster delete $(CLUSTER)
+
+model:
+	@kubectl --context $(LOCAL_CTX) -n $(NS) get configmap $(RELEASE)-gateway-config -o jsonpath='{.data.config\.yaml}' | grep -E 'model_name|model:'
