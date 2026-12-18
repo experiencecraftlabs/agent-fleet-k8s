@@ -67,6 +67,9 @@ async def test_queue_and_score_the_set(client, monkeypatch):  # noqa: F811
     score = (await c.get(f"/api/dataset/score?run={run}", headers=KEY)).json()
     assert score["total"] == 80 and score["scored"] == 4 and score["correct"] == 2
     assert score["failed"] == 1 and score["failure_reasons"] == {"timed out": 1} and score["unfinished"] == 75
+    await r.hset("fleet:task:set-old000-1-INT-2001", mapping={"status": "failed", "error": "old run", "run": "old000", "expected_disposition": "resolved", "submitted_at": "1"})
+    latest = (await c.get("/api/dataset/score", headers=KEY)).json()
+    assert latest["total"] == 80 and latest["failed"] == 1, "with no run named, only the newest run is scored"
     got = {w["interaction_id"]: (w["expected"], w["got"]) for w in score["wrong"]}
     assert got == {"INT-2005": ("escalate", "follow-up needed"), "INT-2003": ("follow-up needed", "no disposition given")}
 

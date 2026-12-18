@@ -244,6 +244,9 @@ async def queue_dataset(body: QueueSetIn, r: Any = Depends(get_redis)) -> dict[s
 async def dataset_score(run: str = "", r: Any = Depends(get_redis)) -> dict[str, Any]:
     """Compares each finished review's disposition with the answer key."""
     tasks = [t for t in await scan_hashes(r, "fleet:task:*", "fleet:task:", "task_id") if t.get("expected_disposition")]
+    if not run and tasks:
+        # Default to the most recent run, so an earlier run never muddies the score.
+        run = max(tasks, key=lambda t: float(t.get("submitted_at") or 0)).get("run", "")
     if run:
         tasks = [t for t in tasks if t.get("run") == run]
     done = [t for t in tasks if t.get("status") == "completed"]
