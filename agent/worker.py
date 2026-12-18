@@ -99,6 +99,28 @@ def is_blocking(exc: BaseException) -> bool:
     return "budget" in text and "exceed" in text
 
 
+class TolerantModel(OpenAIChatCompletionsModel):
+    """Repairs one known kind of malformed model output before the SDK sees it.
+
+    Some providers leak the model's internal control tokens into the tool
+    name, for example "search_knowledge<|channel|>commentary". The intent is
+    unambiguous, so the name is trimmed back to the real tool rather than
+    failing the whole task. Every repair is counted so it stays visible.
+    """
+
+    repairs = 0
+
+    async def get_response(self, *args: Any, **kwargs: Any) -> Any:
+        response = await super().get_response(*args, **kwargs)
+        for item in getattr(response, "output", []):
+            name = getattr(item, "name", None)
+            if getattr(item, "type", "") == "function_call" and isinstance(name, str) and "<|" in name:
+                item.name = name.split("<|", 1)[0].strip()
+                TolerantModel.repairs += 1
+                log.warning("repaired malformed tool name %r -> %r", name, item.name)
+        return response
+
+
 class ToolEvents(RunHooks):
     """Reports each tool call as it happens, so the dashboard can show it live."""
 
@@ -128,7 +150,7 @@ class Worker:
             base_url=settings.gateway_url, api_key=settings.gateway_key, max_retries=1
         )
         set_tracing_disabled(True)
-        self.model = OpenAIChatCompletionsModel(model=settings.profile["model"], openai_client=client)
+        self.model = TolerantModel(model=settings.profile["model"], openai_client=client)
         self.state = "idle"
         self.current_task = ""
         self.stopping = asyncio.Event()
@@ -192,7 +214,8 @@ class Worker:
     async def execute(self, task_id: str, text: str) -> tuple[Any, dict[str, int]]:
         """Run one task. Tools are connected per task, so a restarted tool
         service never leaves this agent holding a dead session."""
-        counts = {"tools_available": 0, "tool_calls": 0}
+        counts = {"tools_available": 0, "tool_calls": 0, "repaired_tool_names": 0}
+        repairs_before = TolerantModel.repairs
         hooks = ToolEvents(self, task_id, counts)
         max_turns = int(self.s.profile["max_turns"])
         allowed = self.s.profile.get("tools")
@@ -222,7 +245,9 @@ class Worker:
             )
             offered = await tools.list_tools()
             counts["tools_available"] = len([t for t in offered if not allowed or t.name in allowed])
-            return await Runner.run(agent, text, max_turns=max_turns, hooks=hooks), counts
+            result = await Runner.run(agent, text, max_turns=max_turns, hooks=hooks)
+            counts["repaired_tool_names"] = TolerantModel.repairs - repairs_before
+            return result, counts
         finally:
             await tools.cleanup()
 

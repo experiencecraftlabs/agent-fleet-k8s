@@ -137,3 +137,27 @@ async def test_tool_service_down_hands_the_task_back():
     assert (await r.hgetall("fleet:task:t3"))["status"] == "queued"
     assert (await r.xpending(TASKS, GROUP))["pending"] == 1
     assert "agent.blocked" in [e["type"] for e in await events(r)]
+
+
+async def test_leaked_control_tokens_in_a_tool_name_are_repaired(tools_url):
+    """Seen live: a provider returned 'search_knowledge<|channel|>commentary' as the tool name."""
+    url, shared = tools_url
+    seen: list[dict] = []
+    model = scripted_model(
+        [
+            tool_call("c1", "search_knowledge<|channel|>commentary", {"query": "choosing the disposition"}),
+            completion("DISPOSITION: resolved"),
+        ],
+        seen,
+    )
+    w = make_worker("agent-0", shared, model)
+    w.s.tools_url = url
+    await w.setup()
+    await shared.xadd(TASKS, {"task_id": "t9", "input": "Interaction ID: INT-2001 ..."})
+    await w.run_once()
+
+    task = await shared.hgetall("fleet:task:t9")
+    assert task["status"] == "completed", task
+    assert task["tool_calls"] == "1" and task["repaired_tool_names"] == "1"
+    results = [m for m in seen[-1]["messages"] if m["role"] == "tool"]
+    assert len(results) == 1, "the repaired call reached the real tool"
