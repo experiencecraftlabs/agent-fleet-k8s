@@ -550,3 +550,23 @@ pre {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+label {
+  display: grid;
+  gap: 0.2rem;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+select {
+  font: inherit;
+  font-size: 0.9375rem;
+  color: var(--ink);
+  padding: 0.4rem 0.5rem;
+  border: 2px solid var(--rule);
+  background: #fff;
+}
+
+button.generate {
+  align-self: end;
+}

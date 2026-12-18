@@ -85,12 +85,16 @@ def search_knowledge(query: str) -> str:
 
 
 @server.tool()
-def get_interaction(interaction_id: str) -> str:
+async def get_interaction(interaction_id: str) -> str:
     """Look up an interaction record (queue, agent, duration, holds, transfers) by its ID, for example INT-1001."""
+    wanted = interaction_id.strip().upper()
     records = json.loads(DATA_FILE.read_text())
     if DATASET_FILE and Path(DATASET_FILE).exists():
         records.update({c["id"]: c["meta"] for c in json.loads(Path(DATASET_FILE).read_text())})
-    record = records.get(interaction_id.strip().upper())
+    record = records.get(wanted)
+    if record is None and REDIS_URL:  # a call composed on demand by the control API
+        generated = await redis_client().get(f"fleet:generated:{wanted}")
+        record = json.loads(generated)["meta"] if generated else None
     if record is None:
         return f"No interaction found with ID {interaction_id}."
     return json.dumps(record)

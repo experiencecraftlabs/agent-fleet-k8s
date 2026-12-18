@@ -79,13 +79,21 @@ async def test_queue_and_score_the_set(client, monkeypatch):  # noqa: F811
     assert got == {"INT-2005": ("escalate", "follow-up needed"), "INT-2003": ("follow-up needed", "no disposition given")}
 
 
-def test_tool_service_serves_interaction_records_from_the_set(monkeypatch):
+async def test_tool_service_serves_interaction_records_from_the_set(monkeypatch):
+    import fakeredis
     import server
 
     monkeypatch.setattr(server, "DATASET_FILE", str(FILE))
-    record = json.loads(server.get_interaction("INT-2017"))
+    record = json.loads(await server.get_interaction("INT-2017"))
     assert record["queue"] == "Billing" and record["interaction_id"] == "INT-2017"
-    assert json.loads(server.get_interaction("INT-1001"))["agent_name"] == "Dana"
+    assert json.loads(await server.get_interaction("INT-1001"))["agent_name"] == "Dana"
+
+    r = fakeredis.FakeAsyncRedis(decode_responses=True)
+    monkeypatch.setattr(server, "_redis", r)
+    monkeypatch.setattr(server, "REDIS_URL", "redis://fake")
+    await r.set("fleet:generated:INT-95555", json.dumps({"meta": {"interaction_id": "INT-95555", "queue": "Moves"}}))
+    assert json.loads(await server.get_interaction("INT-95555"))["queue"] == "Moves"
+    assert (await server.get_interaction("INT-90000")).startswith("No interaction found")
 
 
 def test_dispositions_are_read_however_the_model_spells_them():
@@ -97,3 +105,27 @@ def test_dispositions_are_read_however_the_model_spells_them():
     assert api.written_disposition("DISPOSITION:\nresolved") == "resolved"
     assert api.written_disposition("No verdict here") == ""
     assert api.canonical("Escalation") == "escalate" and api.canonical("unsure") == ""
+
+
+async def test_generated_call_carries_its_answer_key_through_review(client):  # noqa: F811
+    c, r = client
+    opts = (await c.get("/api/generate/options", headers=KEY)).json()
+    assert "payment-plan" in opts["types"] and "weak-verification" in opts["outcomes"]
+
+    made = (await c.post("/api/generate", headers=KEY, json={"type": "payment-plan", "outcome": "weak-verification"})).json()
+    assert made["type"] == "payment-plan" and f"Interaction ID: {made['interaction_id']}" in made["transcript"]
+    assert "expected" not in made, "the answer key is not handed to the browser up front"
+    assert (await c.post("/api/generate", headers=KEY, json={"type": "nonsense"})).status_code == 422
+
+    task = (await c.post("/api/tasks", headers=KEY, json={"input": made["transcript"]})).json()["task_id"]
+    detail = (await c.get(f"/api/tasks/{task}", headers=KEY)).json()
+    assert detail["interaction_id"] == made["interaction_id"]
+    assert detail["expected"] == {"disposition": "escalate", "misses": ["identity verification"], "type": "payment-plan", "difficulty": detail["difficulty"]}
+
+    # A one-off never counts toward the sample-set score.
+    assert (await c.get("/api/dataset/score", headers=KEY)).json()["total"] == 0
+
+    # Two random calls differ.
+    a = (await c.post("/api/generate", headers=KEY, json={})).json()
+    b = (await c.post("/api/generate", headers=KEY, json={})).json()
+    assert a["interaction_id"] != b["interaction_id"]

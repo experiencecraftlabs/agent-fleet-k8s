@@ -11,6 +11,7 @@ import asyncio
 import hmac
 import json
 import os
+import random
 import re
 import time
 import uuid
@@ -21,6 +22,8 @@ import redis.asyncio as aioredis
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
+
+import callgen
 
 TASKS = "fleet:tasks"
 EVENTS = "fleet:events"
@@ -79,6 +82,9 @@ async def scan_hashes(r: Any, pattern: str, prefix: str, id_field: str) -> list[
     return rows
 
 
+INTERACTION = re.compile(r"Interaction ID:\s*(INT-\d+)")
+
+
 class TaskIn(BaseModel):
     input: str = Field(min_length=1, max_length=20000)
     task_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_.-]{1,64}$")
@@ -96,7 +102,16 @@ async def submit_task(body: TaskIn, r: Any = Depends(get_redis)) -> dict[str, st
     if await r.exists(key):
         raise HTTPException(status_code=409, detail=f"Task {task_id} already exists.")
     now = f"{time.time():.3f}"
-    await r.hset(key, mapping={"status": "queued", "input": body.input, "submitted_at": now})
+    fields = {"status": "queued", "input": body.input, "submitted_at": now}
+    named = INTERACTION.search(body.input)
+    if named:
+        fields["interaction_id"] = named.group(1)
+        generated = await r.get(f"fleet:generated:{named.group(1)}")
+        if generated:  # a call made by /api/generate carries its own answer key
+            call = json.loads(generated)
+            fields["expected_disposition"] = call["expected"]["disposition"]
+            fields["difficulty"] = call["difficulty"]
+    await r.hset(key, mapping=fields)
     await r.xadd(TASKS, {"task_id": task_id, "input": body.input})
     await emit(r, "task.submitted", task_id)
     return {"task_id": task_id, "status": "queued"}
@@ -131,6 +146,9 @@ async def get_task(task_id: str, r: Any = Depends(get_redis)) -> dict[str, Any]:
     expected = None
     if task.get("interaction_id"):
         call = next((c for c in load_dataset() if c["id"] == task["interaction_id"]), None)
+        if call is None:
+            generated = await r.get(f"fleet:generated:{task['interaction_id']}")
+            call = json.loads(generated) if generated else None
         if call:
             expected = {**call["expected"], "type": call["type"], "difficulty": call["difficulty"]}
     return {"task_id": task_id, **task, "events": events, "approval": approval or None, "got": got, "expected": expected}
@@ -234,6 +252,30 @@ def load_dataset() -> list[dict[str, Any]]:
     return json.loads(Path(path).read_text())
 
 
+class GenerateIn(BaseModel):
+    type: str = "random"
+    outcome: str = "random"
+
+
+@app.get("/api/generate/options", dependencies=[Depends(require_key)])
+async def generate_options() -> dict[str, list[str]]:
+    return {"types": list(callgen.TYPES), "outcomes": callgen.OUTCOMES}
+
+
+@app.post("/api/generate", dependencies=[Depends(require_key)])
+async def generate_call(body: GenerateIn, r: Any = Depends(get_redis)) -> dict[str, str]:
+    """Composes one new call. The answer key is kept server-side and only
+    shown once the call has been reviewed."""
+    kind = random.choice(list(callgen.TYPES)) if body.type == "random" else body.type
+    outcome = random.choice(callgen.OUTCOMES) if body.outcome == "random" else body.outcome
+    if kind not in callgen.TYPES or outcome not in callgen.OUTCOMES:
+        raise HTTPException(status_code=422, detail="Unknown call type or outcome.")
+    call_id = f"INT-9{random.randrange(1000, 10000)}"
+    call = callgen.compose(kind, outcome, random.random() < 0.5, random.randrange(10**6), call_id)
+    await r.set(f"fleet:generated:{call_id}", json.dumps(call), ex=86400)
+    return {"interaction_id": call_id, "type": kind, "transcript": call["transcript"]}
+
+
 class QueueSetIn(BaseModel):
     rounds: int = Field(default=1, ge=1, le=10)
 
@@ -276,7 +318,10 @@ async def queue_dataset(body: QueueSetIn, r: Any = Depends(get_redis)) -> dict[s
 @app.get("/api/dataset/score", dependencies=[Depends(require_key)])
 async def dataset_score(run: str = "", r: Any = Depends(get_redis)) -> dict[str, Any]:
     """Compares each finished review's disposition with the answer key."""
-    tasks = [t for t in await scan_hashes(r, "fleet:task:*", "fleet:task:", "task_id") if t.get("expected_disposition")]
+    tasks = [
+        t for t in await scan_hashes(r, "fleet:task:*", "fleet:task:", "task_id")
+        if t.get("expected_disposition") and t.get("run")
+    ]
     if not run and tasks:
         # Default to the most recent run, so an earlier run never muddies the score.
         run = max(tasks, key=lambda t: float(t.get("submitted_at") or 0)).get("run", "")

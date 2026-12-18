@@ -83,6 +83,11 @@ export function makeClient(key: string) {
     summary: () => call<Summary>("/api/summary"),
     approvals: () => call<Approval[]>("/api/approvals"),
     submit: (input: string) => call<{ task_id: string }>("/api/tasks", { method: "POST", body: JSON.stringify({ input }) }),
+    generate: (type: string, outcome: string) =>
+      call<{ interaction_id: string; type: string; transcript: string }>("/api/generate", {
+        method: "POST",
+        body: JSON.stringify({ type, outcome }),
+      }),
     dataset: () => call<{ calls: number }>("/api/dataset"),
     score: () => call<Score>("/api/dataset/score"),
     queueSet: () => call<{ run: string; queued: number }>("/api/dataset/queue", { method: "POST", body: JSON.stringify({ rounds: 1 }) }),

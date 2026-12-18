@@ -26,6 +26,23 @@ Agent: Thanks for calling Northwind.`;
 
 const KEY_STORE = "fleet-api-key";
 
+const CALL_TYPES: [string, string][] = [
+  ["random", "Any call type"],
+  ["billing", "Billing dispute"],
+  ["outage", "Outage"],
+  ["payment-plan", "Payment plan"],
+  ["transfer", "Moving service"],
+  ["cancellation", "Cancellation"],
+];
+
+const PLANTED: [string, string][] = [
+  ["random", "Surprise me"],
+  ["clean", "A compliant call"],
+  ["no-disclosure", "Missing recording disclosure"],
+  ["weak-verification", "Weak identity verification"],
+  ["terms-or-promise", "Bad payment terms or an improper promise"],
+];
+
 function clock(ts: number | string | undefined): string {
   const n = Number(ts);
   if (!n) return "";
@@ -111,6 +128,23 @@ function Submit({ client, onSubmitted, setSize }: { client: Client; onSubmitted:
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const [note, setNote] = useState("");
+  const [kind, setKind] = useState("random");
+  const [planted, setPlanted] = useState("random");
+
+  async function generate() {
+    setBusy(true);
+    setProblem("");
+    setNote("");
+    try {
+      const made = await client.generate(kind, planted);
+      setText(made.transcript);
+      setNote(`New ${made.type} call ${made.interaction_id}. Its answer key stays hidden until the review is in.`);
+    } catch (err) {
+      setProblem(err instanceof Error ? err.message : "A call could not be generated.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function sendSet() {
     setBusy(true);
@@ -131,6 +165,7 @@ function Submit({ client, onSubmitted, setSize }: { client: Client; onSubmitted:
     try {
       const { task_id } = await client.submit(text);
       setText("");
+      setNote("");
       onSubmitted(task_id);
     } catch (err) {
       setProblem(err instanceof Error ? err.message : "The task could not be queued.");
@@ -142,16 +177,41 @@ function Submit({ client, onSubmitted, setSize }: { client: Client; onSubmitted:
   return (
     <section className="panel">
       <h2>Send a call for review</h2>
+      <div className="row">
+        <label>
+          Call type
+          <select value={kind} onChange={(e) => setKind(e.target.value)}>
+            {CALL_TYPES.map(([v, l]) => (
+              <option key={v} value={v}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          What is planted in it
+          <select value={planted} onChange={(e) => setPlanted(e.target.value)}>
+            {PLANTED.map(([v, l]) => (
+              <option key={v} value={v}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="button" className="quiet generate" onClick={generate} disabled={busy}>
+          Generate a call
+        </button>
+      </div>
       <textarea
         aria-label="Call transcript"
-        placeholder="Paste a call transcript, including its Interaction ID."
+        placeholder="Generate a call above, or paste a transcript that includes its Interaction ID."
         value={text}
         onChange={(e) => setText(e.target.value)}
         rows={7}
       />
       <div className="row">
         <button type="button" onClick={send} disabled={busy || !text.trim()}>
-          Queue for review
+          Score this call
         </button>
         <button type="button" className="quiet" onClick={() => setText(SAMPLE)}>
           Use the sample call
