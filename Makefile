@@ -51,7 +51,7 @@ MODEL ?= $(shell [ -f .env ] && sed -n 's/^MODEL=//p' .env | tail -1)
 # Helm replaces a list wholesale on --set, so the alias is set alongside the route.
 MODEL_FLAG := $(if $(MODEL),--set-string 'gateway.models[0].alias=agent-default' --set-string 'gateway.models[0].route=openrouter/$(MODEL)',)
 
-.PHONY: help check-tools lint images test local-up local-down status smoke logs model open key dataset deploy up down failures report reset unforward
+.PHONY: help check-tools lint images test local-up local-down status smoke logs model open key dataset deploy up down failures report reset unforward kubeconfig
 
 help:
 	@echo "make local-up    create the k3d cluster and install the platform layer"
@@ -64,7 +64,7 @@ help:
 	@echo "make local-down  delete the k3d cluster"
 	@echo "make up          create the DigitalOcean cluster and deploy this commit (starts billing)"
 	@echo "make down        destroy the DigitalOcean cluster and check nothing is left billing"
-	@echo "                 add ENV=cloud to smoke, status, open, key, logs or model to target the cloud"
+	@echo "make cloud-X     run target X against the cloud cluster: cloud-smoke, cloud-key, cloud-open, cloud-status, cloud-deploy"
 	@echo "make model       show which model each alias routes to"
 	@echo "make logs        tail the agents' logs"
 	@echo "make test        run the agent unit tests (needs agent/requirements-dev.txt installed)"
@@ -93,7 +93,7 @@ local-up: check-tools
 
 # Installs or upgrades the stack on whichever cluster ENV selects.
 deploy:
-	@[ -n "$(KCTX)" ] || { echo "No cluster context for ENV=$(ENV). For the cloud, run 'make up' first."; exit 1; }
+	@[ -n "$(KCTX)" ] || { echo "No cluster context for ENV=$(ENV). For the cloud, run 'make up' first, or 'make kubeconfig' if the cluster already exists."; exit 1; }
 	kubectl --context $(KCTX) create namespace $(NS) --dry-run=client -o yaml | kubectl --context $(KCTX) apply -f -
 	KUBE_CONTEXT=$(KCTX) NAMESPACE=$(NS) bash scripts/create-secrets.sh
 	helm upgrade --install $(RELEASE) $(CHART) --kube-context $(KCTX) -n $(NS) \
@@ -101,6 +101,15 @@ deploy:
 	  --wait --timeout 15m
 
 # --- the managed cluster -----------------------------------------------------
+# `make cloud-<target>` is `make <target> ENV=cloud`: cloud-smoke, cloud-key,
+# cloud-open, cloud-status, cloud-deploy, cloud-reset, cloud-report, cloud-logs.
+cloud-%:
+	@$(MAKE) --no-print-directory $* ENV=cloud
+
+# Rewrites the cloud kubeconfig from Terraform state, if it has gone missing.
+kubeconfig:
+	@mkdir -p .kube && umask 077 && $(TF) output -raw kubeconfig > .kube/do.yaml && echo "Wrote .kube/do.yaml"
+
 # Creates the DigitalOcean cluster and deploys the commit you are on. CI must
 # have finished building that commit's images first.
 up:
@@ -145,6 +154,7 @@ open:
 	kubectl --context $(KCTX) -n $(NS) port-forward svc/$(RELEASE)-dashboard 8080:8080
 
 key:
+	@echo "Key for $(KCTX):" >&2
 	@kubectl --context $(KCTX) -n $(NS) get secret agent-fleet-secrets -o jsonpath='{.data.CONTROL_API_KEY}' | base64 --decode; echo
 
 # Wipes every task, result, approval and event, and restarts the agents, so
