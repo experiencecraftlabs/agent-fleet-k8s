@@ -3,9 +3,21 @@ CLUSTER ?= agent-fleet
 NS      ?= agent-fleet
 RELEASE ?= fleet
 CHART   := deploy/chart/agent-fleet
+# ENV=local (default) targets the k3d cluster; ENV=cloud targets the managed
+# cluster, through a kubeconfig kept inside this repo and nowhere else.
 # Every kubectl/helm call names its context, so nothing here can land on a
 # cluster other than the one intended.
-LOCAL_CTX := k3d-$(CLUSTER)
+ENV ?= local
+TF  := terraform -chdir=infra/terraform
+REGISTRY ?= ghcr.io/experiencecraftlabs
+ifeq ($(ENV),cloud)
+export KUBECONFIG := $(CURDIR)/.kube/do.yaml
+KCTX   := $(shell KUBECONFIG=$(CURDIR)/.kube/do.yaml kubectl config current-context 2>/dev/null)
+VALUES := values-cloud.yaml
+else
+KCTX   := k3d-$(CLUSTER)
+VALUES := values-local.yaml
+endif
 # Image tag follows the agent's source, so a code change always rolls the fleet.
 AGENT_TAG   := $(shell cat agent/worker.py agent/requirements.txt agent/Dockerfile | cksum | cut -d' ' -f1)
 AGENT_IMAGE := agent-fleet/agent:$(AGENT_TAG)
@@ -15,7 +27,17 @@ API_TAG     := $(shell cat api/app.py api/requirements.txt api/Dockerfile | cksu
 API_IMAGE   := agent-fleet/api:$(API_TAG)
 DASH_TAG    := $(shell cat dashboard/src/* dashboard/package.json dashboard/index.html dashboard/Dockerfile | cksum | cut -d' ' -f1)
 DASH_IMAGE  := agent-fleet/dashboard:$(DASH_TAG)
-IMAGE_FLAGS := --set agents.image=$(AGENT_IMAGE) --set tools.image=$(TOOLS_IMAGE) --set api.image=$(API_IMAGE) --set dashboard.image=$(DASH_IMAGE)
+ifeq ($(ENV),cloud)
+# The managed cluster pulls the images CI built for the commit you are on.
+GIT_SHA     := $(shell git rev-parse HEAD)
+AGENT_IMAGE := $(REGISTRY)/agent-fleet-agent:$(GIT_SHA)
+TOOLS_IMAGE := $(REGISTRY)/agent-fleet-tools:$(GIT_SHA)
+API_IMAGE   := $(REGISTRY)/agent-fleet-api:$(GIT_SHA)
+DASH_IMAGE  := $(REGISTRY)/agent-fleet-dashboard:$(GIT_SHA)
+endif
+# Private images need pull credentials: set GHCR_USER and GHCR_TOKEN in .env.
+PULL_FLAG   := $(if $(and $(filter cloud,$(ENV)),$(shell grep -s '^GHCR_TOKEN=.' .env)),--set 'imagePullSecrets[0].name=ghcr',)
+IMAGE_FLAGS := $(PULL_FLAG) --set agents.image=$(AGENT_IMAGE) --set tools.image=$(TOOLS_IMAGE) --set api.image=$(API_IMAGE) --set dashboard.image=$(DASH_IMAGE)
 # Extra Helm flags, e.g. EXTRA_VALUES="-f deploy/chart/agent-fleet/values-ci.yaml"
 EXTRA_VALUES ?=
 # One-off model choice for the agent-default alias: an OpenRouter model ID.
@@ -26,7 +48,7 @@ MODEL ?= $(shell [ -f .env ] && sed -n 's/^MODEL=//p' .env | tail -1)
 # Helm replaces a list wholesale on --set, so the alias is set alongside the route.
 MODEL_FLAG := $(if $(MODEL),--set-string 'gateway.models[0].alias=agent-default' --set-string 'gateway.models[0].route=openrouter/$(MODEL)',)
 
-.PHONY: help check-tools lint images test local-up local-down status smoke logs model open key dataset
+.PHONY: help check-tools lint images test local-up local-down status smoke logs model open key dataset deploy up down
 
 help:
 	@echo "make local-up    create the k3d cluster and install the platform layer"
@@ -35,6 +57,9 @@ help:
 	@echo "make smoke       verify the stack end to end"
 	@echo "make status      show pods, services and volumes"
 	@echo "make local-down  delete the k3d cluster"
+	@echo "make up          create the DigitalOcean cluster and deploy this commit (starts billing)"
+	@echo "make down        destroy the DigitalOcean cluster and check nothing is left billing"
+	@echo "                 add ENV=cloud to smoke, status, open, key, logs or model to target the cloud"
 	@echo "make model       show which model each alias routes to"
 	@echo "make logs        tail the agents' logs"
 	@echo "make test        run the agent unit tests (needs agent/requirements-dev.txt installed)"
@@ -49,6 +74,7 @@ lint:
 	helm lint $(CHART) -f $(CHART)/values-local.yaml
 	helm template $(RELEASE) $(CHART) -n $(NS) -f $(CHART)/values-local.yaml >/dev/null
 	helm template $(RELEASE) $(CHART) -n $(NS) --set postgres.persistence.enabled=true >/dev/null
+	helm template $(RELEASE) $(CHART) -n $(NS) -f $(CHART)/values-cloud.yaml --set networkPolicy.enabled=false >/dev/null
 	helm template $(RELEASE) $(CHART) -n $(NS) -f $(CHART)/values-local.yaml -f $(CHART)/values-ci.yaml >/dev/null
 	helm template $(RELEASE) $(CHART) -n $(NS) -f $(CHART)/values-local.yaml \
 	  --set-string 'gateway.models[0].alias=agent-default' --set-string 'gateway.models[0].route=openrouter/vendor/model:free' \
@@ -56,12 +82,35 @@ lint:
 
 local-up: check-tools
 	@k3d cluster list $(CLUSTER) >/dev/null 2>&1 || k3d cluster create --config deploy/local/k3d.yaml
-	kubectl --context $(LOCAL_CTX) create namespace $(NS) --dry-run=client -o yaml | kubectl --context $(LOCAL_CTX) apply -f -
-	KUBE_CONTEXT=$(LOCAL_CTX) NAMESPACE=$(NS) bash scripts/create-secrets.sh
 	$(MAKE) images
-	helm upgrade --install $(RELEASE) $(CHART) --kube-context $(LOCAL_CTX) -n $(NS) \
-	  -f $(CHART)/values-local.yaml $(EXTRA_VALUES) $(MODEL_FLAG) $(IMAGE_FLAGS) \
+	$(MAKE) deploy
+
+# Installs or upgrades the stack on whichever cluster ENV selects.
+deploy:
+	@[ -n "$(KCTX)" ] || { echo "No cluster context for ENV=$(ENV). For the cloud, run 'make up' first."; exit 1; }
+	kubectl --context $(KCTX) create namespace $(NS) --dry-run=client -o yaml | kubectl --context $(KCTX) apply -f -
+	KUBE_CONTEXT=$(KCTX) NAMESPACE=$(NS) bash scripts/create-secrets.sh
+	helm upgrade --install $(RELEASE) $(CHART) --kube-context $(KCTX) -n $(NS) \
+	  -f $(CHART)/$(VALUES) $(EXTRA_VALUES) $(MODEL_FLAG) $(IMAGE_FLAGS) \
 	  --wait --timeout 15m
+
+# --- the managed cluster -----------------------------------------------------
+# Creates the DigitalOcean cluster and deploys the commit you are on. CI must
+# have finished building that commit's images first.
+up:
+	@command -v terraform >/dev/null || { echo "missing: terraform (run: mise install)"; exit 1; }
+	@set -a; [ -f .env ] && . ./.env; set +a; : "$${DIGITALOCEAN_TOKEN:?Set DIGITALOCEAN_TOKEN in .env}"; \
+	  $(TF) init -input=false >/dev/null && $(TF) apply -input=false -auto-approve && \
+	  mkdir -p .kube && umask 077 && $(TF) output -raw kubeconfig > .kube/do.yaml
+	$(MAKE) deploy ENV=cloud
+	@echo "Cluster is up and billing. 'make smoke ENV=cloud' verifies it; 'make down' removes it."
+
+# Destroys the managed cluster, then asks DigitalOcean what is still billable.
+down:
+	@set -a; [ -f .env ] && . ./.env; set +a; : "$${DIGITALOCEAN_TOKEN:?Set DIGITALOCEAN_TOKEN in .env}"; \
+	  $(TF) init -input=false >/dev/null && $(TF) destroy -input=false -auto-approve
+	@rm -f .kube/do.yaml
+	bash scripts/cloud-leftovers.sh
 
 images:
 	docker build -q -t $(AGENT_IMAGE) agent
@@ -82,22 +131,22 @@ test:
 open:
 	@echo "Dashboard: http://localhost:8080"
 	@echo "API key:   in another terminal run:  cd $(CURDIR) && make key"
-	kubectl --context $(LOCAL_CTX) -n $(NS) port-forward svc/$(RELEASE)-dashboard 8080:8080
+	kubectl --context $(KCTX) -n $(NS) port-forward svc/$(RELEASE)-dashboard 8080:8080
 
 key:
-	@kubectl --context $(LOCAL_CTX) -n $(NS) get secret agent-fleet-secrets -o jsonpath='{.data.CONTROL_API_KEY}' | base64 --decode; echo
+	@kubectl --context $(KCTX) -n $(NS) get secret agent-fleet-secrets -o jsonpath='{.data.CONTROL_API_KEY}' | base64 --decode; echo
 
 logs:
-	kubectl --context $(LOCAL_CTX) -n $(NS) logs -l app.kubernetes.io/name=agent --prefix --tail=50 -f
+	kubectl --context $(KCTX) -n $(NS) logs -l app.kubernetes.io/name=agent --prefix --tail=50 -f
 
 smoke:
-	KUBE_CONTEXT=$(LOCAL_CTX) NAMESPACE=$(NS) RELEASE=$(RELEASE) bash scripts/smoke.sh
+	KUBE_CONTEXT=$(KCTX) NAMESPACE=$(NS) RELEASE=$(RELEASE) bash scripts/smoke.sh
 
 status:
-	kubectl --context $(LOCAL_CTX) -n $(NS) get pods,svc,pvc
+	kubectl --context $(KCTX) -n $(NS) get pods,svc,pvc
 
 local-down:
 	k3d cluster delete $(CLUSTER)
 
 model:
-	@kubectl --context $(LOCAL_CTX) -n $(NS) get configmap $(RELEASE)-gateway-config -o jsonpath='{.data.config\.yaml}' | grep -E 'model_name|model:'
+	@kubectl --context $(KCTX) -n $(NS) get configmap $(RELEASE)-gateway-config -o jsonpath='{.data.config\.yaml}' | grep -E 'model_name|model:'

@@ -56,3 +56,16 @@ else
   k create secret generic "$AGENT_KEYS" --from-env-file="$TMP2" >/dev/null
   echo "secret/$AGENT_KEYS created with $MAX_AGENTS agent keys"
 fi
+
+# Optional: registry credentials, only needed while the images are private.
+# GHCR_USER is a GitHub username; GHCR_TOKEN a token with read:packages.
+if [ -n "${GHCR_TOKEN:-}" ] && [ -n "${GHCR_USER:-}" ]; then
+  GHCR_USER="$GHCR_USER" GHCR_TOKEN="$GHCR_TOKEN" python3 -c '
+import base64, json, os
+u, t = os.environ["GHCR_USER"], os.environ["GHCR_TOKEN"]
+auth = base64.b64encode(f"{u}:{t}".encode()).decode()
+print(json.dumps({"auths": {"ghcr.io": {"username": u, "password": t, "auth": auth}}}))' > "$TMP2"
+  k create secret generic ghcr --type=kubernetes.io/dockerconfigjson \
+    --from-file=.dockerconfigjson="$TMP2" --dry-run=client -o yaml | k apply -f - >/dev/null
+  echo "secret/ghcr ready (registry pull credentials)"
+fi

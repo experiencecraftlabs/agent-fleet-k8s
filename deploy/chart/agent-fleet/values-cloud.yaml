@@ -1,0 +1,8 @@
+# Overrides for the managed cluster. Images come from the registry, by commit.
+agents:
+  replicas: 10
+  imagePullPolicy: IfNotPresent
+postgres:
+  persistence:
+    # No volume: nothing is left behind, or billed, after `make down`.
+    enabled: false
