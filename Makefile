@@ -18,7 +18,7 @@ help:
 
 check-tools:
 	@for t in docker k3d kubectl helm openssl curl; do \
-	  command -v $$t >/dev/null || { echo "missing: $$t (brew install $$t)"; exit 1; }; \
+	  command -v $$t >/dev/null || { echo "missing: $$t (run: mise install; docker comes from Docker Desktop)"; exit 1; }; \
 	done
 
 lint:

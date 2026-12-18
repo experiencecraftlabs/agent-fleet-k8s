@@ -10,9 +10,11 @@ Phase 1 of 6: the platform layer. Postgres (pgvector), Redis and the LiteLLM mod
 
 ## Run it locally
 
-Needs Docker, k3d, kubectl and Helm (`brew install k3d kubectl helm`).
+Needs Docker Desktop running, plus k3d, kubectl and Helm at the versions pinned in `mise.toml`. CI runs the same pinned versions.
 
 ```bash
+brew install mise           # once per machine
+mise trust && mise install  # installs the pinned k3d, kubectl and helm
 cp .env.example .env        # then put your OpenRouter key in .env
 make local-up               # create the cluster and install the platform layer
 make smoke                  # verify the gateway end to end, including one model call
