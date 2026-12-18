@@ -6,13 +6,14 @@ The approved plan and architecture are in [docs/plan.md](docs/plan.md).
 
 ## Status
 
-Phase 2 of 6, first slice. Running today on a local k3d cluster and in CI:
+Phase 2 of 6, complete. Running today on a local k3d cluster and in CI:
 
 - Platform layer: Postgres (pgvector), Redis, and the LiteLLM model gateway in front of OpenRouter.
 - Agent fleet: a StatefulSet (`agent-0`, `agent-1`, ...) pulling tasks from a Redis Streams consumer group. Each agent calls the model with its own gateway key, which carries its own budget, rate limit and model allowlist.
 - Recovery: a task claimed by an agent that dies is adopted by a peer. An agent the gateway refuses (budget spent, key rejected) hands its task back and steps aside.
+- Tools: an MCP service with a policy and rubric search, a mock CCaaS interaction lookup, and a write tool. The write never executes directly; it becomes an approval request for a human. Each agent's profile can restrict which tools it sees.
 
-Next: the MCP tool service, then the control API and dashboard.
+Next: the control API and dashboard, where approvals get accepted or rejected.
 
 ## Run it locally
 
@@ -47,7 +48,8 @@ Agents call an alias (`agent-default`), never a provider model. The gateway maps
 ## Layout
 
 ```
-agent/                     Agent worker, its image and unit tests
+agent/                     Agent worker, its image and tests
+tools/                     MCP tool service, knowledge documents and mock CCaaS data
 deploy/chart/agent-fleet   Helm chart for everything that runs in the cluster
 deploy/local/k3d.yaml      Local cluster definition
 scripts/                   Secret creation and smoke test
