@@ -6,7 +6,13 @@ The approved plan and architecture are in [docs/plan.md](docs/plan.md).
 
 ## Status
 
-Phase 1 of 6: the platform layer. Postgres (pgvector), Redis and the LiteLLM model gateway run on a local k3d cluster. Agents, tools, the control API and the dashboard come next.
+Phase 2 of 6, first slice. Running today on a local k3d cluster and in CI:
+
+- Platform layer: Postgres (pgvector), Redis, and the LiteLLM model gateway in front of OpenRouter.
+- Agent fleet: a StatefulSet (`agent-0`, `agent-1`, ...) pulling tasks from a Redis Streams consumer group. Each agent calls the model with its own gateway key, which carries its own budget, rate limit and model allowlist.
+- Recovery: a task claimed by an agent that dies is adopted by a peer. An agent the gateway refuses (budget spent, key rejected) hands its task back and steps aside.
+
+Next: the MCP tool service, then the control API and dashboard.
 
 ## Run it locally
 
@@ -22,17 +28,21 @@ make status
 make local-down             # delete the cluster
 ```
 
-`make smoke` checks four things: the gateway is ready, an unauthenticated call is rejected, the `agent-default` model alias is registered, and a real completion travels gateway to OpenRouter and back.
+`make smoke` checks the gateway (ready, rejects unauthenticated calls, model alias registered, a real completion reaches OpenRouter), then the fleet: agents are sending heartbeats, and a sample transcript put on the queue is picked up, scored through the gateway, and written back as a result.
+
+Other targets: `make logs` tails the agents, `make test` runs the agent unit tests, `make status` shows what is running.
 
 ## Layout
 
 ```
+agent/                     Agent worker, its image and unit tests
 deploy/chart/agent-fleet   Helm chart for everything that runs in the cluster
 deploy/local/k3d.yaml      Local cluster definition
 scripts/                   Secret creation and smoke test
+samples/                   Synthetic call transcripts
 docs/plan.md               Approved plan
 ```
 
 ## Secrets
 
-Your OpenRouter key lives only in `.env`, which is git-ignored. `scripts/create-secrets.sh` turns it into one Kubernetes Secret along with a generated gateway master key and Postgres password. The chart references that Secret and never renders secret values.
+Your OpenRouter key lives only in `.env`, which is git-ignored. `scripts/create-secrets.sh` turns it into one Kubernetes Secret along with a generated gateway master key and Postgres password. A second Secret holds one gateway key per agent. The chart references both and never renders secret values. An init container hands each agent only its own key, so an agent cannot read its peers' keys.
