@@ -1,3 +1,4 @@
+environment: "DigitalOcean Kubernetes, nyc3"
 # Overrides for the managed cluster. Images come from the registry, by commit.
 agents:
   replicas: 10

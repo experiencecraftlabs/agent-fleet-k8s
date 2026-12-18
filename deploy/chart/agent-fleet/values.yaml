@@ -1,3 +1,6 @@
+# Shown in the dashboard header, so a viewer can see where this is running.
+environment: Kubernetes
+
 # Name of the Secret created by scripts/create-secrets.sh. The chart never
 # renders secret values; it only references them.
 secretName: agent-fleet-secrets

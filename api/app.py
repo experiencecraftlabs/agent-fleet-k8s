@@ -180,6 +180,12 @@ class TaskIn(BaseModel):
     task_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_.-]{1,64}$")
 
 
+@app.get("/api/info", dependencies=[Depends(require_key)])
+async def info() -> dict[str, str]:
+    """Where this fleet is running, as set by the chart for each environment."""
+    return {"environment": os.environ.get("FLEET_ENVIRONMENT", "an unnamed cluster")}
+
+
 @app.get("/healthz")
 async def healthz() -> dict[str, bool]:
     return {"ok": True}
@@ -213,11 +219,19 @@ async def list_tasks(limit: int = 100, r: Any = Depends(get_redis)) -> list[dict
     rows = await scan_hashes(r, "fleet:task:*", "fleet:task:", "task_id")
     rows.sort(key=lambda t: float(t.get("submitted_at") or 0), reverse=True)
     catalog = load_catalog()
+    rows = rows[: max(1, min(limit, 500))]
     for t in rows:
         t.pop("input", None)
+        decision = ""
+        if t.get("approval_id"):
+            decision = canonical((await r.hget(f"fleet:approval:{t['approval_id']}", "disposition")) or "")
+        if not decision and t.get("status") == "completed":
+            decision = written_disposition(t.get("output") or "")
+        t["decision"] = decision
+        t["agrees"] = None if not (decision and t.get("expected_disposition")) else decision == t["expected_disposition"]
         t["output"] = (t.get("output") or "")[:200]
         with_cost(t, catalog)
-    return rows[: max(1, min(limit, 500))]
+    return rows
 
 
 @app.get("/api/tasks/{task_id}", dependencies=[Depends(require_key)])
@@ -280,6 +294,8 @@ async def summary(r: Any = Depends(get_redis)) -> dict[str, Any]:
         pass
     approvals = await scan_hashes(r, "fleet:approval:*", "fleet:approval:", "approval_id")
     return {
+        "filed": await r.hlen(FILED),
+        "rejected": sum(a.get("status") == "rejected" for a in approvals),
         "tasks": by_status,
         "tokens": tokens,
         "cost_usd": round(cost, 6),

@@ -1,3 +1,4 @@
+environment: "k3d on this machine"
 # Overrides for the k3d cluster on a laptop.
 postgres:
   persistence:

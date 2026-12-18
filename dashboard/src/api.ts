@@ -17,6 +17,9 @@ export type Task = {
   model?: string;
   model_name?: string;
   cost_usd?: number | null;
+  decision?: string;
+  agrees?: boolean | null;
+  interaction_id?: string;
 };
 
 export type ModelInfo = {
@@ -69,6 +72,8 @@ export type Approval = {
 };
 
 export type Summary = {
+  filed: number;
+  rejected: number;
   tasks: Record<string, number>;
   tokens: number;
   cost_usd: number;
@@ -119,6 +124,7 @@ export function makeClient(key: string) {
         method: "POST",
         body: JSON.stringify({ type, outcome }),
       }),
+    info: () => call<{ environment: string }>("/api/info"),
     models: () => call<{ current: string; models: ModelInfo[] }>("/api/models"),
     chooseModel: (id: string) => call<{ current: string }>("/api/models/current", { method: "POST", body: JSON.stringify({ id }) }),
     agentStats: () => call<AgentStat[]>("/api/agents/stats"),

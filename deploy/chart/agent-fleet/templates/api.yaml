@@ -56,6 +56,8 @@ spec:
               value: redis://{{ .Release.Name }}-redis:6379/0
             - name: DATASET_FILE
               value: /etc/fleet/calls.json
+            - name: FLEET_ENVIRONMENT
+              value: {{ .Values.environment | quote }}
             - name: CATALOG_FILE
               value: /etc/fleet/catalog.json
             - name: DEFAULT_MODEL

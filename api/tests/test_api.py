@@ -24,6 +24,7 @@ async def client(monkeypatch):
 async def test_every_api_route_needs_the_key(client):
     c, _ = client
     assert (await c.get("/healthz")).status_code == 200
+    assert (await c.get("/api/info")).status_code == 401
     for path in ("/api/tasks", "/api/agents", "/api/summary", "/api/approvals", "/api/events/stream"):
         assert (await c.get(path)).status_code == 401, path
     assert (await c.post("/api/tasks", json={"input": "x"})).status_code == 401
@@ -68,6 +69,8 @@ async def test_approval_files_the_write_once(client):
 
     assert (await c.post("/api/approvals/APR-2/reject", headers=KEY)).json()["status"] == "rejected"
     assert "INT-1002" not in await r.hgetall(api.FILED), "a rejected write is never filed"
+    done = (await c.get("/api/summary", headers=KEY)).json()
+    assert done["filed"] == 1 and done["rejected"] == 1 and done["approvals_pending"] == 0
     assert (await c.post("/api/approvals/APR-9/approve", headers=KEY)).status_code == 404
     kinds = [f["type"] for _, f in await r.xrange(api.EVENTS)]
     assert kinds == ["approval.approved", "approval.rejected"]
@@ -121,7 +124,13 @@ async def test_cost_is_tokens_times_list_price(client, catalog):
     await r.hset("fleet:task:b", mapping={"status": "completed", "agent": "agent-1", "model": "small", "tokens_in": 10000, "tokens_out": 1000, "seconds": 4, "tool_calls": 2, "submitted_at": 1})
     await r.hset("fleet:task:c", mapping={"status": "failed", "agent": "agent-1", "model": "small", "error": "timed out"})
 
+    await r.hset("fleet:approval:APR-7", mapping={"status": "pending", "disposition": "Escalated"})
+    await r.hset("fleet:task:a", mapping={"approval_id": "APR-7", "expected_disposition": "escalate"})
+    await r.hset("fleet:task:b", mapping={"output": "DISPOSITION: resolved", "expected_disposition": "escalate"})
     tasks = {t["task_id"]: t for t in (await c.get("/api/tasks", headers=KEY)).json()}
+    assert tasks["a"]["decision"] == "escalate" and tasks["a"]["agrees"] is True
+    assert tasks["b"]["decision"] == "resolved" and tasks["b"]["agrees"] is False
+    assert tasks["c"]["decision"] == "" and tasks["c"]["agrees"] is None
     assert tasks["a"]["cost_usd"] == 0.015 and tasks["a"]["model_name"] == "Claude Haiku 4.5"
     assert tasks["b"]["cost_usd"] == 0.00044
     assert (await c.get("/api/summary", headers=KEY)).json()["cost_usd"] == 0.01544

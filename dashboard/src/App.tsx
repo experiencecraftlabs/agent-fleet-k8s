@@ -121,22 +121,73 @@ function KeyGate({ onKey, rejected }: { onKey: (k: string) => void; rejected: bo
   );
 }
 
-function Seats({ agents }: { agents: Agent[] }) {
+function Seats({ agents, stats }: { agents: Agent[]; stats: AgentStat[] }) {
   if (agents.length === 0) {
     return <p className="empty">No agents are reporting. Check that the fleet is running with `make status`.</p>;
   }
+  const done = new Map(stats.map((s) => [s.agent, s]));
   return (
     <ol className="seats">
-      {agents.map((a) => (
-        <li key={a.name} className={`seat seat-${a.state}`}>
-          <span className="seat-name">{a.name}</span>
-          <span className="seat-state">{a.state}</span>
-          <span className="seat-task">
-            {a.task_id || (a.state === "blocked" ? "refused by the gateway, stepping aside" : "waiting for work")}
-          </span>
-        </li>
-      ))}
+      {agents.map((a) => {
+        const s = done.get(a.name);
+        return (
+          <li key={a.name} className={`seat seat-${a.state}`}>
+            <span className="seat-name">{a.name}</span>
+            <span className="seat-state">{a.state}</span>
+            <span className="seat-task">
+              {a.task_id || (a.state === "blocked" ? "refused by the gateway, stepping aside" : "waiting for work")}
+            </span>
+            <span className="seat-total">{s ? `${s.reviews} done, ${money(s.cost_usd)}` : "none done yet"}</span>
+          </li>
+        );
+      })}
     </ol>
+  );
+}
+
+/** Where every call is on its way from sent to filed. */
+function Pipeline({ summary, working }: { summary: Summary | null; working: number }) {
+  const count = (k: string) => summary?.tasks[k] ?? 0;
+  const stages: [string, number, string][] = [
+    ["Waiting", summary?.queue.waiting ?? 0, "in the queue"],
+    ["Being reviewed", working, "an agent is on it"],
+    ["Needs a person", summary?.approvals_pending ?? 0, "agent asked to file"],
+    ["Filed", summary?.filed ?? 0, "approved by a person"],
+  ];
+  return (
+    <section className="pipeline" aria-label="Where calls are">
+      <ol>
+        {stages.map(([label, n, note]) => (
+          <li key={label}>
+            <span className="stage-n">{n}</span>
+            <span className="stage-label">{label}</span>
+            <span className="stage-note">{note}</span>
+          </li>
+        ))}
+      </ol>
+      <dl className="aside">
+        <div>
+          <dt>Reviewed</dt>
+          <dd>{count("completed")}</dd>
+        </div>
+        <div>
+          <dt>Failed</dt>
+          <dd>{count("failed") + count("dead")}</dd>
+        </div>
+        <div>
+          <dt>Rejected</dt>
+          <dd>{summary?.rejected ?? 0}</dd>
+        </div>
+        <div>
+          <dt>Tokens</dt>
+          <dd>{(summary?.tokens ?? 0).toLocaleString()}</dd>
+        </div>
+        <div>
+          <dt>Est. cost</dt>
+          <dd>{money(summary?.cost_usd ?? 0)}</dd>
+        </div>
+      </dl>
+    </section>
   );
 }
 
@@ -194,6 +245,7 @@ function Submit({ client, onSubmitted, setSize }: { client: Client; onSubmitted:
   return (
     <section className="panel">
       <h2>Send a call for review</h2>
+      <p className="help">Generate a synthetic call or paste a transcript. The next free agent picks it up.</p>
       <div className="row">
         <label>
           Call type
@@ -249,42 +301,48 @@ function Tasks({ tasks, selected, onSelect }: { tasks: Task[]; selected: string;
   return (
     <section className="panel">
       <h2>Reviews</h2>
-      {tasks.length > 0 && <p className="empty">Open a review to see the call and what the agent did with it.</p>}
       {tasks.length === 0 ? (
-        <p className="empty">Nothing has been sent yet. Queue the sample call to watch an agent work.</p>
+        <p className="empty">Nothing has been sent yet. Generate a call above and score it to watch an agent work.</p>
       ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>Task</th>
-              <th>Status</th>
-              <th>Agent</th>
-              <th>Model</th>
-              <th className="num">Tokens</th>
-              <th className="num">Seconds</th>
-              <th className="num">Est. cost</th>
-            </tr>
-          </thead>
-          <tbody>
-            {tasks.map((t) => (
-              <tr key={t.task_id} className={t.task_id === selected ? "selected" : ""}>
-                <td>
-                  <button type="button" className="link" onClick={() => onSelect(t.task_id)}>
-                    {t.task_id}
-                  </button>
-                </td>
-                <td>
-                  <span className={`status status-${t.status}`}>{t.status}</span>
-                </td>
-                <td>{t.agent || ""}</td>
-                <td>{t.model_name || ""}</td>
-                <td className="num">{t.tokens_in ? (Number(t.tokens_in) + Number(t.tokens_out ?? 0)).toLocaleString() : ""}</td>
-                <td className="num">{t.seconds ?? ""}</td>
-                <td className="num">{t.tokens_in ? money(t.cost_usd) : ""}</td>
+        <>
+          <p className="help">Open a review to see the call, each step the agent took, and what it asked to file.</p>
+          <table>
+            <thead>
+              <tr>
+                <th>Call</th>
+                <th>Status</th>
+                <th>Agent decided</th>
+                <th>Agent</th>
+                <th>Model</th>
+                <th className="num">Seconds</th>
+                <th className="num">Est. cost</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {tasks.map((t) => (
+                <tr key={t.task_id} className={t.task_id === selected ? "selected" : ""}>
+                  <td>
+                    <button type="button" className="link" onClick={() => onSelect(t.task_id)}>
+                      {t.interaction_id || t.task_id}
+                    </button>
+                  </td>
+                  <td>
+                    <span className={`status status-${t.status}`}>{t.status}</span>
+                  </td>
+                  <td>
+                    {t.decision}
+                    {t.agrees === true && <span className="mark mark-yes"> matches key</span>}
+                    {t.agrees === false && <span className="mark mark-no"> differs from key</span>}
+                  </td>
+                  <td>{t.agent || ""}</td>
+                  <td>{t.model_name || ""}</td>
+                  <td className="num">{t.seconds ?? ""}</td>
+                  <td className="num">{t.tokens_in ? money(t.cost_usd) : ""}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
       )}
     </section>
   );
@@ -489,12 +547,11 @@ function Approvals({ approvals, client, refresh }: { approvals: Approval[]; clie
 
   return (
     <section className="panel">
-      <h2>Waiting for your approval</h2>
-      {pending.length === 0 && (
-        <p className="empty">Nothing is waiting. Agents cannot file a result until you approve it here.</p>
-      )}
+      <h2>Needs a person</h2>
+      <p className="help">Agents can only ask. Nothing is filed until someone approves it, here or inside the review.</p>
+      {pending.length === 0 && <p className="empty">Nothing is waiting.</p>}
       <ul className="approvals">
-        {pending.map((a) => (
+        {pending.slice(0, 3).map((a) => (
           <li key={a.approval_id}>
             <p className="ask">
               File <strong>{a.interaction_id}</strong> as <strong>{a.disposition}</strong>, QA score {a.qa_score} of 5
@@ -511,6 +568,7 @@ function Approvals({ approvals, client, refresh }: { approvals: Approval[]; clie
           </li>
         ))}
       </ul>
+      {pending.length > 3 && <p className="empty">and {pending.length - 3} more waiting.</p>}
       {problem && <p className="problem">{problem}</p>}
       {decided.length > 0 && (
         <>
@@ -533,7 +591,8 @@ function Accuracy({ score, runs, onSelect }: { score: Score | null; runs: Score[
   const wrong = score.wrong ?? [];
   return (
     <section className="panel">
-      <h2>Agreement with the answer key</h2>
+      <h2>How well the agents decide</h2>
+      <p className="help">The 40 sample calls carry an answer key. This compares what the agents decided with it.</p>
       <p className="empty">
         Latest run, on {score.model_name || "an unnamed model"}: estimated {money(score.cost_usd)}, {score.avg_seconds} seconds a review.
       </p>
@@ -619,7 +678,7 @@ function ModelPicker({ models, current, onChoose }: { models: ModelInfo[]; curre
   return (
     <section className="panel model">
       <label className="model-select">
-        Model for the next reviews
+        Model the fleet uses next
         <select value={current} onChange={(e) => onChoose(e.target.value)}>
           {models.map((m) => (
             <option key={m.id} value={m.id}>
@@ -722,6 +781,7 @@ function Dashboard({ client, onUnauthorized }: { client: Client; onUnauthorized:
   const [stats, setStats] = useState<AgentStat[]>([]);
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [model, setModel] = useState("");
+  const [where, setWhere] = useState("");
   const [setSize, setSetSize] = useState(0);
   const [events, setEvents] = useState<FleetEvent[]>([]);
   const [live, setLive] = useState(false);
@@ -762,6 +822,7 @@ function Dashboard({ client, onUnauthorized }: { client: Client; onUnauthorized:
 
   useEffect(() => {
     client.dataset().then((d) => setSetSize(d.calls)).catch(() => setSetSize(0));
+    client.info().then((i) => setWhere(i.environment)).catch(() => setWhere(""));
   }, [client]);
 
   useEffect(() => {
@@ -835,7 +896,6 @@ function Dashboard({ client, onUnauthorized }: { client: Client; onUnauthorized:
     refresh();
   }
 
-  const count = (s: string) => summary?.tasks[s] ?? 0;
   const working = agents.filter((a) => a.state === "working").length;
 
   return (
@@ -843,49 +903,31 @@ function Dashboard({ client, onUnauthorized }: { client: Client; onUnauthorized:
       <header>
         <div className="title">
           <h1>Agent fleet</h1>
-          <button type="button" className="quiet small" onClick={clearAll}>
-            Clear all results
-          </button>
+          <p className="purpose">
+            AI agents review contact-center calls for quality and compliance. Every agent works through the same tools and spending
+            limits, and nothing an agent decides is filed until a person approves it.
+          </p>
+          <p className="where">
+            {agents.length} agents running on {where || "Kubernetes"}
+            <button type="button" className="quiet small" onClick={clearAll}>
+              Clear all results
+            </button>
+          </p>
         </div>
-        <dl className="tally">
-          <div>
-            <dt>Agents working</dt>
-            <dd>
-              {working} of {agents.length}
-            </dd>
-          </div>
-          <div>
-            <dt>Waiting in queue</dt>
-            <dd>{summary?.queue.waiting ?? 0}</dd>
-          </div>
-          <div>
-            <dt>Completed</dt>
-            <dd>{count("completed")}</dd>
-          </div>
-          <div>
-            <dt>Failed</dt>
-            <dd>{count("failed") + count("dead")}</dd>
-          </div>
-          <div>
-            <dt>Awaiting approval</dt>
-            <dd>{summary?.approvals_pending ?? 0}</dd>
-          </div>
-          <div>
-            <dt>Tokens used</dt>
-            <dd>{(summary?.tokens ?? 0).toLocaleString()}</dd>
-          </div>
-          <div>
-            <dt>Est. cost</dt>
-            <dd>{money(summary?.cost_usd ?? 0)}</dd>
-          </div>
-        </dl>
       </header>
 
       {problem && <p className="problem banner">{problem}</p>}
 
-      <Seats agents={agents} />
+      <Pipeline summary={summary} working={working} />
 
-      <ModelPicker models={models} current={model} onChoose={chooseModel} />
+      <section className="fleet">
+        <div className="row spread">
+          <h2>The fleet</h2>
+          <p className="help">Each seat is one agent in its own pod. Amber is working, red has been refused by the gateway.</p>
+        </div>
+        <Seats agents={agents} stats={stats} />
+        <ModelPicker models={models} current={model} onChoose={chooseModel} />
+      </section>
 
       {detail && <Detail detail={detail} client={client} refresh={refresh} onClose={closeDetail} />}
 
@@ -895,9 +937,9 @@ function Dashboard({ client, onUnauthorized }: { client: Client; onUnauthorized:
           <Tasks tasks={tasks} selected={selected} onSelect={select} />
         </div>
         <div className="col">
+          <Approvals approvals={approvals} client={client} refresh={refresh} />
           <Accuracy score={score} runs={runs} onSelect={select} />
           <AgentStats stats={stats} />
-          <Approvals approvals={approvals} client={client} refresh={refresh} />
           <Feed events={events} live={live} />
         </div>
       </div>
