@@ -51,12 +51,14 @@ MODEL ?= $(shell [ -f .env ] && sed -n 's/^MODEL=//p' .env | tail -1)
 # Helm replaces a list wholesale on --set, so the alias is set alongside the route.
 MODEL_FLAG := $(if $(MODEL),--set-string 'gateway.models[0].alias=agent-default' --set-string 'gateway.models[0].route=openrouter/$(MODEL)',)
 
-.PHONY: help check-tools lint images test local-up local-down status smoke logs model open key dataset deploy up down failures report
+.PHONY: help check-tools lint images test local-up local-down status smoke logs model open key dataset deploy up down failures report reset
 
 help:
 	@echo "make local-up    create the k3d cluster and install the platform layer"
 	@echo "make open        serve the dashboard on http://localhost:8080"
 	@echo "make key         print the dashboard and API key"
+	@echo "make reset       clear all results so the dashboard starts from zero"
+	@echo "make report      score and every disagreement for the latest sample run"
 	@echo "make smoke       verify the stack end to end"
 	@echo "make status      show pods, services and volumes"
 	@echo "make local-down  delete the k3d cluster"
@@ -138,6 +140,14 @@ open:
 
 key:
 	@kubectl --context $(KCTX) -n $(NS) get secret agent-fleet-secrets -o jsonpath='{.data.CONTROL_API_KEY}' | base64 --decode; echo
+
+# Wipes every task, result, approval and event, and restarts the agents, so
+# the dashboard starts from zero. Use before recording.
+reset:
+	kubectl --context $(KCTX) -n $(NS) exec deploy/$(RELEASE)-redis -- redis-cli FLUSHALL
+	kubectl --context $(KCTX) -n $(NS) rollout restart statefulset/agent
+	kubectl --context $(KCTX) -n $(NS) rollout status statefulset/agent --timeout=180s
+	@echo "Clean slate. Refresh the dashboard."
 
 # For the latest run of the sample set: the score, then every disagreement
 # with what the agent filed, what its tools told it, and the end of its reply.
