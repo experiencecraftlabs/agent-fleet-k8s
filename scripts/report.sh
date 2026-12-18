@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Prints the latest sample-set run: score, failures, and each disagreement in detail.
 set -euo pipefail
-NS="${NAMESPACE:-agent-fleet}"; RELEASE="${RELEASE:-fleet}"; PORT="${REPORT_PORT:-14081}"
+NS="${NAMESPACE:-agent-fleet}"; RELEASE="${RELEASE:-fleet}"
+PORT="${REPORT_PORT:-$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')}"
 CTX_ARG=(); [ -n "${KUBE_CONTEXT:-}" ] && CTX_ARG=(--context "$KUBE_CONTEXT")
 k() { kubectl ${CTX_ARG[@]+"${CTX_ARG[@]}"} -n "$NS" "$@"; }
 KEY="$(k get secret agent-fleet-secrets -o jsonpath='{.data.CONTROL_API_KEY}' | base64 --decode)"
-k port-forward "svc/${RELEASE}-dashboard" "${PORT}:8080" >/dev/null 2>&1 &
+kubectl ${CTX_ARG[@]+"${CTX_ARG[@]}"} -n "$NS" port-forward "svc/${RELEASE}-dashboard" "${PORT}:8080" >/dev/null 2>&1 &
 PF=$!; trap 'kill $PF 2>/dev/null || true' EXIT
 for i in $(seq 1 20); do curl -fsS "http://127.0.0.1:${PORT}/healthz" >/dev/null 2>&1 && break; sleep 1; done
 BASE="http://127.0.0.1:${PORT}" KEY="$KEY" python3 - <<'PY'

@@ -6,7 +6,10 @@ set -euo pipefail
 NS="${NAMESPACE:-agent-fleet}"
 RELEASE="${RELEASE:-fleet}"
 NAME="${SECRET_NAME:-agent-fleet-secrets}"
-PORT="${SMOKE_PORT:-14000}"
+# A port nothing else is using. A fixed port is how a forward left over from
+# another cluster ends up answering this test.
+free_port() { python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'; }
+PORT="${SMOKE_PORT:-$(free_port)}"
 CTX_ARG=()
 [ -n "${KUBE_CONTEXT:-}" ] && CTX_ARG=(--context "$KUBE_CONTEXT")
 k() { kubectl ${CTX_ARG[@]+"${CTX_ARG[@]}"} -n "$NS" "$@"; }
@@ -15,7 +18,9 @@ get() { k get secret "$NAME" -o "jsonpath={.data.$1}" | base64 --decode; }
 MASTER="$(get LITELLM_MASTER_KEY)"
 ORKEY="$(get OPENROUTER_API_KEY)"
 
-k port-forward "svc/${RELEASE}-gateway" "${PORT}:4000" >/dev/null 2>&1 &
+# kubectl is started directly, not through the k() helper, so that $! is
+# kubectl itself and the cleanup below really stops it.
+kubectl ${CTX_ARG[@]+"${CTX_ARG[@]}"} -n "$NS" port-forward "svc/${RELEASE}-gateway" "${PORT}:4000" >/dev/null 2>&1 &
 PF=$!
 trap 'kill $PF 2>/dev/null || true' EXIT
 
@@ -31,8 +36,13 @@ code="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/v1/models")"
 [ "$code" = 401 ] || [ "$code" = 403 ] || { echo "FAIL: unauthenticated call returned $code, expected 401"; exit 1; }
 echo "ok   unauthenticated call rejected ($code)"
 
-curl -fsS -H "Authorization: Bearer $MASTER" "$BASE/v1/models" | grep -q agent-default \
-  || { echo "FAIL: agent-default not in model list"; exit 1; }
+MODELS="$(curl -sS -w '\n%{http_code}' -H "Authorization: Bearer $MASTER" "$BASE/v1/models")"
+case "$(echo "$MODELS" | tail -1)" in
+  200) ;;
+  401) echo "FAIL: the gateway rejected its own master key. This test may be talking to a different cluster than $NS on ${KUBE_CONTEXT:-the current context}."; exit 1 ;;
+  *) echo "FAIL: listing models returned HTTP $(echo "$MODELS" | tail -1)"; exit 1 ;;
+esac
+echo "$MODELS" | grep -q agent-default || { echo "FAIL: agent-default not in model list"; exit 1; }
 echo "ok   model alias agent-default registered"
 
 case "$ORKEY" in
@@ -75,8 +85,8 @@ BUDGET="$(echo "$INFO" | grep -o '"max_budget": *[0-9.eE+-]*' | head -1 | sed 's
 echo "ok   agent-0 key registered with a spend ceiling of \$$BUDGET"
 
 # --- the front door: dashboard -> nginx proxy -> control API -> queue -> agent
-DPORT="${DASH_PORT:-14080}"
-k port-forward "svc/${RELEASE}-dashboard" "${DPORT}:8080" >/dev/null 2>&1 &
+DPORT="${DASH_PORT:-$(free_port)}"
+kubectl ${CTX_ARG[@]+"${CTX_ARG[@]}"} -n "$NS" port-forward "svc/${RELEASE}-dashboard" "${DPORT}:8080" >/dev/null 2>&1 &
 PF2=$!
 trap 'kill $PF $PF2 2>/dev/null || true' EXIT
 DASH="http://127.0.0.1:${DPORT}"

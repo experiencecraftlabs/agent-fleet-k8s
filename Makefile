@@ -51,7 +51,7 @@ MODEL ?= $(shell [ -f .env ] && sed -n 's/^MODEL=//p' .env | tail -1)
 # Helm replaces a list wholesale on --set, so the alias is set alongside the route.
 MODEL_FLAG := $(if $(MODEL),--set-string 'gateway.models[0].alias=agent-default' --set-string 'gateway.models[0].route=openrouter/$(MODEL)',)
 
-.PHONY: help check-tools lint images test local-up local-down status smoke logs model open key dataset deploy up down failures report reset
+.PHONY: help check-tools lint images test local-up local-down status smoke logs model open key dataset deploy up down failures report reset unforward
 
 help:
 	@echo "make local-up    create the k3d cluster and install the platform layer"
@@ -134,9 +134,14 @@ test:
 	cd api && python -m pytest -q tests
 
 # Opens the dashboard on http://localhost:8080 until you press Ctrl-C.
+# Stops every kubectl port-forward on this machine, including `make open`.
+unforward:
+	@pkill -f "kubectl.*port-forward" && echo "Stopped all port-forwards." || echo "No port-forwards were running."
+
 open:
+	@echo "Cluster:   $(KCTX)"
 	@echo "Dashboard: http://localhost:8080"
-	@echo "API key:   in another terminal run:  cd $(CURDIR) && make key"
+	@echo "API key:   in another terminal run:  cd $(CURDIR) && make key ENV=$(ENV)"
 	kubectl --context $(KCTX) -n $(NS) port-forward svc/$(RELEASE)-dashboard 8080:8080
 
 key:
