@@ -82,5 +82,10 @@ if [ "$STATUS" != completed ]; then
   exit 1
 fi
 echo "ok   task $TID completed by $(rc HGET "fleet:task:$TID" agent) in $(rc HGET "fleet:task:$TID" seconds)s"
+TOOLS="$(rc HGET "fleet:task:$TID" tools_available)"
+[ "${TOOLS:-0}" -ge 1 ] || { echo "FAIL: the agent reached no tools (tools_available=${TOOLS:-0})"; exit 1; }
+echo "ok   agent had $TOOLS tools from the tool service and made $(rc HGET "fleet:task:$TID" tool_calls) tool calls"
+PENDING="$(rc --scan --pattern 'fleet:approval:*' | grep -c . || true)"
+echo "info $PENDING dispositions waiting for human approval"
 echo "---- agent output ----"
 rc HGET "fleet:task:$TID" output

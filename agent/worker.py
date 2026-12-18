@@ -22,7 +22,8 @@ import openai
 import redis.asyncio as aioredis
 from redis.exceptions import ResponseError
 
-from agents import Agent, OpenAIChatCompletionsModel, Runner, set_tracing_disabled
+from agents import Agent, OpenAIChatCompletionsModel, RunHooks, Runner, set_tracing_disabled
+from agents.mcp import MCPServerStreamableHttp, create_static_tool_filter
 
 TASKS = "fleet:tasks"
 EVENTS = "fleet:events"
@@ -32,10 +33,17 @@ log = logging.getLogger("agent")
 
 DEFAULT_PROFILE: dict[str, Any] = {
     "model": "agent-default",
-    "max_turns": 6,
+    "max_turns": 8,
     "task_timeout_seconds": 120,
     "instructions": "You are a helpful assistant.",
+    # Names of the tools this agent may use. None means every tool the tool
+    # service offers; an empty list means none.
+    "tools": None,
 }
+
+
+class ToolsUnavailable(Exception):
+    """The tool service could not be reached. The task is not at fault."""
 
 
 @dataclass
@@ -44,6 +52,7 @@ class Settings:
     redis_url: str
     gateway_url: str
     gateway_key: str
+    tools_url: str = ""
     profile: dict[str, Any] = field(default_factory=dict)
     block_ms: int = 5000
     claim_idle_ms: int = 60000
@@ -60,6 +69,7 @@ class Settings:
             redis_url=os.environ["REDIS_URL"],
             gateway_url=os.environ["GATEWAY_URL"],
             gateway_key=key,
+            tools_url=os.environ.get("TOOLS_URL", ""),
             profile=load_profile(name, os.environ.get("PROFILES_FILE", "/etc/agent/profiles.json")),
             claim_idle_ms=int(os.environ.get("CLAIM_IDLE_MS", "60000")),
         )
@@ -82,10 +92,26 @@ def is_blocking(exc: BaseException) -> bool:
     Budget exhausted, key rejected, rate limited: another agent may still be
     able to do the work, so the task must go back to the queue.
     """
-    if isinstance(exc, (openai.AuthenticationError, openai.PermissionDeniedError, openai.RateLimitError)):
+    if isinstance(exc, (ToolsUnavailable, openai.AuthenticationError, openai.PermissionDeniedError, openai.RateLimitError)):
         return True
     text = str(exc).lower()
     return "budget" in text and "exceed" in text
+
+
+class ToolEvents(RunHooks):
+    """Reports each tool call as it happens, so the dashboard can show it live."""
+
+    def __init__(self, worker: "Worker", task_id: str, counts: dict[str, int]):
+        self.worker, self.task_id, self.counts = worker, task_id, counts
+
+    async def on_tool_start(self, context: Any, agent: Any, tool: Any) -> None:
+        self.counts["tool_calls"] += 1
+        await self.worker.emit("tool.started", self.task_id, tool=getattr(tool, "name", "unknown"))
+
+    async def on_tool_end(self, context: Any, agent: Any, tool: Any, result: Any) -> None:
+        await self.worker.emit(
+            "tool.finished", self.task_id, tool=getattr(tool, "name", "unknown"), result=str(result)[:300]
+        )
 
 
 class Worker:
@@ -96,11 +122,7 @@ class Worker:
             base_url=settings.gateway_url, api_key=settings.gateway_key, max_retries=1
         )
         set_tracing_disabled(True)
-        self.agent = Agent(
-            name=settings.name,
-            instructions=settings.profile["instructions"],
-            model=OpenAIChatCompletionsModel(model=settings.profile["model"], openai_client=client),
-        )
+        self.model = OpenAIChatCompletionsModel(model=settings.profile["model"], openai_client=client)
         self.state = "idle"
         self.current_task = ""
         self.stopping = asyncio.Event()
@@ -161,6 +183,43 @@ class Worker:
             return fresh[0][1][0]
         return None
 
+    async def execute(self, task_id: str, text: str) -> tuple[Any, dict[str, int]]:
+        """Run one task. Tools are connected per task, so a restarted tool
+        service never leaves this agent holding a dead session."""
+        counts = {"tools_available": 0, "tool_calls": 0}
+        hooks = ToolEvents(self, task_id, counts)
+        max_turns = int(self.s.profile["max_turns"])
+        allowed = self.s.profile.get("tools")
+
+        if not self.s.tools_url or allowed == []:
+            agent = Agent(name=self.s.name, instructions=self.s.profile["instructions"], model=self.model)
+            return await Runner.run(agent, text, max_turns=max_turns, hooks=hooks), counts
+
+        tools = MCPServerStreamableHttp(
+            params={"url": self.s.tools_url, "timeout": 10},
+            name="fleet-tools",
+            cache_tools_list=True,
+            client_session_timeout_seconds=20,
+            tool_filter=create_static_tool_filter(allowed_tool_names=allowed) if allowed else None,
+        )
+        try:
+            await tools.connect()
+        except Exception as exc:
+            try:
+                await tools.cleanup()
+            except Exception:
+                pass
+            raise ToolsUnavailable(str(exc) or type(exc).__name__) from exc
+        try:
+            agent = Agent(
+                name=self.s.name, instructions=self.s.profile["instructions"], model=self.model, mcp_servers=[tools]
+            )
+            offered = await tools.list_tools()
+            counts["tools_available"] = len([t for t in offered if not allowed or t.name in allowed])
+            return await Runner.run(agent, text, max_turns=max_turns, hooks=hooks), counts
+        finally:
+            await tools.cleanup()
+
     async def deliveries(self, msg_id: str) -> int:
         rows = await self.r.xpending_range(TASKS, GROUP, min=msg_id, max=msg_id, count=1)
         return int(rows[0]["times_delivered"]) if rows else 1
@@ -182,8 +241,8 @@ class Worker:
         await self.emit("task.started", task_id, attempt=attempt)
 
         try:
-            result = await asyncio.wait_for(
-                Runner.run(self.agent, fields.get("input", ""), max_turns=int(self.s.profile["max_turns"])),
+            result, counts = await asyncio.wait_for(
+                self.execute(task_id, fields.get("input", "")),
                 timeout=float(self.s.profile["task_timeout_seconds"]),
             )
         except Exception as exc:
@@ -220,9 +279,12 @@ class Worker:
                 "tokens_in": tokens_in,
                 "tokens_out": tokens_out,
                 "seconds": seconds,
+                **counts,
             },
         )
-        await self.emit("task.completed", task_id, tokens_in=tokens_in, tokens_out=tokens_out, seconds=seconds)
+        await self.emit(
+            "task.completed", task_id, tokens_in=tokens_in, tokens_out=tokens_out, seconds=seconds, **counts
+        )
         await self.r.xack(TASKS, GROUP, msg_id)
         await self.set_state("idle")
 

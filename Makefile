@@ -9,6 +9,8 @@ LOCAL_CTX := k3d-$(CLUSTER)
 # Image tag follows the agent's source, so a code change always rolls the fleet.
 AGENT_TAG   := $(shell cat agent/worker.py agent/requirements.txt agent/Dockerfile | cksum | cut -d' ' -f1)
 AGENT_IMAGE := agent-fleet/agent:$(AGENT_TAG)
+TOOLS_TAG   := $(shell cat tools/server.py tools/requirements.txt tools/Dockerfile tools/knowledge/* tools/data/* | cksum | cut -d' ' -f1)
+TOOLS_IMAGE := agent-fleet/tools:$(TOOLS_TAG)
 # Extra Helm flags, e.g. EXTRA_VALUES="-f deploy/chart/agent-fleet/values-ci.yaml"
 EXTRA_VALUES ?=
 # One-off model choice for the agent-default alias: an OpenRouter model ID.
@@ -51,12 +53,13 @@ local-up: check-tools
 	KUBE_CONTEXT=$(LOCAL_CTX) NAMESPACE=$(NS) bash scripts/create-secrets.sh
 	$(MAKE) images
 	helm upgrade --install $(RELEASE) $(CHART) --kube-context $(LOCAL_CTX) -n $(NS) \
-	  -f $(CHART)/values-local.yaml $(EXTRA_VALUES) $(MODEL_FLAG) --set agents.image=$(AGENT_IMAGE) \
+	  -f $(CHART)/values-local.yaml $(EXTRA_VALUES) $(MODEL_FLAG) --set agents.image=$(AGENT_IMAGE) --set tools.image=$(TOOLS_IMAGE) \
 	  --wait --timeout 15m
 
 images:
 	docker build -q -t $(AGENT_IMAGE) agent
-	k3d image import $(AGENT_IMAGE) -c $(CLUSTER)
+	docker build -q -t $(TOOLS_IMAGE) tools
+	k3d image import $(AGENT_IMAGE) $(TOOLS_IMAGE) -c $(CLUSTER)
 
 test:
 	cd agent && python -m pytest -q tests

@@ -1,0 +1,4 @@
+{
+  "INT-1001": {"interaction_id": "INT-1001", "channel": "voice", "queue": "Billing", "agent_id": "AGT-204", "agent_name": "Dana", "customer_tier": "residential", "duration_seconds": 312, "hold_seconds": 0, "transfers": 0, "repeat_contact_within_7_days": false, "outcome_code_entered_by_agent": "payment-plan"},
+  "INT-1002": {"interaction_id": "INT-1002", "channel": "voice", "queue": "Outages", "agent_id": "AGT-117", "agent_name": "Luis", "customer_tier": "small-business", "duration_seconds": 742, "hold_seconds": 215, "transfers": 2, "repeat_contact_within_7_days": true, "outcome_code_entered_by_agent": "info-only"}
+}

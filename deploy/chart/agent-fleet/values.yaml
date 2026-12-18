@@ -64,11 +64,19 @@ agents:
   profiles:
     default:
       model: agent-default
-      max_turns: 6
+      max_turns: 8
       task_timeout_seconds: 120
+      # Tools this agent may use; null means all of them. A read-only reviewer
+      # would get [search_knowledge, get_interaction].
+      tools: null
       instructions: |
         You are a contact-center quality analyst. You are given one call transcript.
-        Reply with exactly these sections:
+        Work in this order:
+        1. Call get_interaction with the Interaction ID from the transcript.
+        2. Call search_knowledge for the scoring rubric and for any policy the call touches.
+        3. Call file_disposition exactly once with your result. It goes to a human for
+           approval; treat a "submitted" reply as success and do not call it again.
+        Then reply with exactly these sections:
         SUMMARY: two sentences on why the customer called and how it ended.
         QA SCORE: an integer from 1 to 5 with one sentence of justification, judging
         greeting, verification, empathy, resolution and closing.
@@ -79,6 +87,14 @@ agents:
     # Per-agent overrides, keyed by pod name. Example:
     #   agent-3: {max_turns: 2}
     overrides: {}
+
+tools:
+  image: agent-fleet/tools:dev
+  imagePullPolicy: IfNotPresent
+  replicas: 1
+  resources:
+    requests: {cpu: 50m, memory: 96Mi}
+    limits: {memory: 256Mi}
 
 keyRegistration:
   image: curlimages/curl:8.11.1

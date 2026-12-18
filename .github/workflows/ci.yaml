@@ -47,3 +47,4 @@ jobs:
           kubectl --context k3d-agent-fleet -n agent-fleet logs deploy/fleet-gateway --all-containers --tail=200 || true
           kubectl --context k3d-agent-fleet -n agent-fleet logs -l app.kubernetes.io/name=agent --all-containers --prefix --tail=100 || true
           kubectl --context k3d-agent-fleet -n agent-fleet logs job/fleet-key-registration --tail=100 || true
+          kubectl --context k3d-agent-fleet -n agent-fleet logs deploy/fleet-tools --tail=100 || true

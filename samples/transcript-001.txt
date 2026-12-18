@@ -1,4 +1,5 @@
 [Synthetic call transcript. All names and numbers are invented.]
+Interaction ID: INT-1001
 Agent: Thank you for calling Northwind Utilities, this is Dana. This call may be recorded for quality. How can I help?
 Customer: Hi, my bill doubled this month and nobody warned me.
 Agent: I'm sorry about that. Can I get your account number?

@@ -87,6 +87,8 @@ spec:
               value: redis://{{ .Release.Name }}-redis:6379/0
             - name: GATEWAY_URL
               value: http://{{ .Release.Name }}-gateway:4000/v1
+            - name: TOOLS_URL
+              value: http://{{ .Release.Name }}-tools:8000/mcp
             - name: CLAIM_IDLE_MS
               value: {{ .Values.agents.claimIdleMs | quote }}
           securityContext:
