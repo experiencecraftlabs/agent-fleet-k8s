@@ -118,7 +118,22 @@ async def get_task(task_id: str, r: Any = Depends(get_redis)) -> dict[str, Any]:
     if not task:
         raise HTTPException(status_code=404, detail=f"No task {task_id}.")
     events = [event_view(i, f) for i, f in await r.xrange(EVENTS) if f.get("task_id") == task_id]
-    return {"task_id": task_id, **task, "events": events}
+
+    # What the agent asked to file, if anything, and what it decided.
+    approval: dict[str, Any] = {}
+    if task.get("approval_id"):
+        approval = await r.hgetall(f"fleet:approval:{task['approval_id']}")
+        if approval:
+            approval["approval_id"] = task["approval_id"]
+    got = canonical(approval.get("disposition", "")) or written_disposition(task.get("output") or "")
+
+    # The answer key, for calls that come from the evaluation set.
+    expected = None
+    if task.get("interaction_id"):
+        call = next((c for c in load_dataset() if c["id"] == task["interaction_id"]), None)
+        if call:
+            expected = {**call["expected"], "type": call["type"], "difficulty": call["difficulty"]}
+    return {"task_id": task_id, **task, "events": events, "approval": approval or None, "got": got, "expected": expected}
 
 
 @app.get("/api/agents", dependencies=[Depends(require_key)])

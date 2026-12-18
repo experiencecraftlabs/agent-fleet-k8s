@@ -400,3 +400,153 @@ pre {
     align-items: start;
   }
 }
+
+/* One review, opened: the call on the left, the agent's work on the right. */
+.review-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(20, 33, 61, 0.55);
+  display: grid;
+  place-items: start center;
+  padding: 2.5vh 1rem;
+  overflow-y: auto;
+  z-index: 10;
+}
+
+.review {
+  background: var(--panel);
+  width: min(78rem, 100%);
+  padding: 1.25rem 1.5rem 1.75rem;
+  display: grid;
+  gap: 1rem;
+}
+
+.review h2 {
+  font-size: 1.5rem;
+}
+
+.review h2 .status {
+  font-size: 1rem;
+  margin-left: 0.5rem;
+}
+
+.verdict {
+  display: flex;
+  gap: 2.5rem;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-left: 8px solid var(--rule);
+  background: var(--floor);
+}
+
+.verdict dt {
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.verdict dd {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.verdict .because {
+  font-weight: 400;
+  font-size: 0.9375rem;
+}
+
+.verdict-agree {
+  border-left-color: var(--idle);
+}
+
+.verdict-differ {
+  border-left-color: var(--blocked);
+}
+
+.review-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 2rem;
+  align-items: start;
+}
+
+.review-cols h3 {
+  margin: 0 0 0.6rem;
+  font-size: 1rem;
+}
+
+.review-cols h3:not(:first-child) {
+  margin-top: 1.25rem;
+}
+
+.transcript {
+  display: grid;
+  gap: 0.55rem;
+  font-size: 0.9375rem;
+  max-width: 70ch;
+}
+
+.transcript .meta {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.turn {
+  padding-left: 0.75rem;
+  border-left: 3px solid var(--rule);
+}
+
+.turn-agent {
+  border-left-color: var(--ink);
+}
+
+.speaker {
+  display: block;
+  font-weight: 700;
+  font-size: 0.8125rem;
+}
+
+.steps {
+  margin: 0;
+  padding-left: 1.4rem;
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.9375rem;
+}
+
+.steps summary {
+  cursor: pointer;
+}
+
+.tool-result {
+  margin: 0.35rem 0 0.5rem;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.8125rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.filed {
+  border-left: 6px solid var(--working);
+  padding-left: 0.9rem;
+  margin-top: 1.25rem;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.filed h3 {
+  margin: 0;
+}
+
+.footnote {
+  margin-top: 1rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+@media (max-width: 60rem) {
+  .review-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

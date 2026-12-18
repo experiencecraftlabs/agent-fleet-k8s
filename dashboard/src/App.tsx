@@ -172,6 +172,7 @@ function Tasks({ tasks, selected, onSelect }: { tasks: Task[]; selected: string;
   return (
     <section className="panel">
       <h2>Reviews</h2>
+      {tasks.length > 0 && <p className="empty">Open a review to see the call and what the agent did with it.</p>}
       {tasks.length === 0 ? (
         <p className="empty">Nothing has been sent yet. Queue the sample call to watch an agent work.</p>
       ) : (
@@ -210,32 +211,182 @@ function Tasks({ tasks, selected, onSelect }: { tasks: Task[]; selected: string;
   );
 }
 
-function Detail({ detail, onClose }: { detail: TaskDetail; onClose: () => void }) {
+const TOOL_STEP: Record<string, string> = {
+  get_interaction: "Looked up the interaction record",
+  search_knowledge: "Searched the rubric and policy",
+  file_disposition: "Asked to file the result",
+};
+
+function Transcript({ text }: { text: string }) {
+  const lines = text.split("\n").filter((l) => l.trim());
   return (
-    <section className="panel detail">
-      <div className="row spread">
-        <h2>{detail.task_id}</h2>
-        <button type="button" className="quiet" onClick={onClose}>
-          Close
-        </button>
-      </div>
-      <ol className="timeline">
-        {detail.events.map((e) => (
-          <li key={e.id}>
-            <time>{clock(e.ts)}</time>
-            <span className="who">{e.agent || "control"}</span>
-            <span>{describe(e)}</span>
-          </li>
-        ))}
-      </ol>
-      {detail.error && <p className="problem">{detail.error}</p>}
-      {detail.output && (
-        <>
-          <h3>Agent's review</h3>
-          <pre>{detail.output}</pre>
-        </>
-      )}
-    </section>
+    <div className="transcript">
+      {lines.map((line, i) => {
+        const turn = /^(Agent|Customer):\s*(.*)$/.exec(line);
+        if (!turn) {
+          return (
+            <p key={i} className="meta">
+              {line}
+            </p>
+          );
+        }
+        return (
+          <p key={i} className={turn[1] === "Agent" ? "turn turn-agent" : "turn"}>
+            <span className="speaker">{turn[1]}</span>
+            {turn[2]}
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
+function Detail({
+  detail,
+  client,
+  refresh,
+  onClose,
+}: {
+  detail: TaskDetail;
+  client: Client;
+  refresh: () => void;
+  onClose: () => void;
+}) {
+  const [problem, setProblem] = useState("");
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  async function decide(decision: "approve" | "reject") {
+    if (!detail.approval) return;
+    setProblem("");
+    try {
+      await client.decide(detail.approval.approval_id, decision);
+    } catch (err) {
+      setProblem(err instanceof Error ? err.message : "The decision was not saved.");
+    }
+    refresh();
+  }
+
+  const steps = detail.events.filter((e) => e.type !== "tool.started");
+  const agree = detail.expected && detail.got ? detail.expected.disposition === detail.got : null;
+
+  return (
+    <div className="review-backdrop" onClick={onClose}>
+      <section className="review" role="dialog" aria-modal="true" aria-label={`Review ${detail.task_id}`} onClick={(e) => e.stopPropagation()}>
+        <div className="row spread">
+          <h2>
+            {detail.interaction_id ?? detail.task_id}
+            <span className={`status status-${detail.status}`}> {detail.status}</span>
+          </h2>
+          <button type="button" className="quiet" onClick={onClose}>
+            Close
+          </button>
+        </div>
+
+        {(detail.got || detail.expected) && (
+          <dl className={agree === null ? "verdict" : agree ? "verdict verdict-agree" : "verdict verdict-differ"}>
+            <div>
+              <dt>Agent chose</dt>
+              <dd>{detail.got || "no disposition"}</dd>
+            </div>
+            {detail.expected && (
+              <div>
+                <dt>Answer key</dt>
+                <dd>
+                  {detail.expected.disposition}
+                  <span className="because">
+                    {detail.expected.misses.length > 0 ? ` (missed: ${detail.expected.misses.join(", ")})` : " (no compliance misses)"}
+                  </span>
+                </dd>
+              </div>
+            )}
+            {agree !== null && (
+              <div>
+                <dt>Result</dt>
+                <dd>{agree ? "Agrees" : "Differs"}</dd>
+              </div>
+            )}
+          </dl>
+        )}
+
+        <div className="review-cols">
+          <div>
+            <h3>The call</h3>
+            {detail.input ? <Transcript text={detail.input} /> : <p className="empty">This task was queued without its transcript being kept.</p>}
+          </div>
+
+          <div>
+            <h3>What the agent did</h3>
+            <ol className="steps">
+              {steps.map((e) => {
+                const tool = String(e.data.tool ?? "");
+                if (e.type === "tool.finished") {
+                  return (
+                    <li key={e.id}>
+                      <details>
+                        <summary>
+                          <time>{clock(e.ts)}</time> {TOOL_STEP[tool] ?? `Used ${tool}`}
+                        </summary>
+                        <pre className="tool-result">{String(e.data.result ?? "")}</pre>
+                      </details>
+                    </li>
+                  );
+                }
+                return (
+                  <li key={e.id}>
+                    <time>{clock(e.ts)}</time> {describe(e)}
+                    {e.agent ? ` (${e.agent})` : ""}
+                  </li>
+                );
+              })}
+            </ol>
+
+            {detail.approval && (
+              <div className="filed">
+                <h3>What it asked to file</h3>
+                <p className="ask">
+                  <strong>{detail.approval.disposition}</strong>, QA score {detail.approval.qa_score} of 5
+                </p>
+                <p className="notes">{detail.approval.notes}</p>
+                {detail.approval.status === "pending" ? (
+                  <div className="row">
+                    <button type="button" onClick={() => decide("approve")}>
+                      Approve
+                    </button>
+                    <button type="button" className="quiet" onClick={() => decide("reject")}>
+                      Reject
+                    </button>
+                    <span className="empty">Nothing is filed until you approve.</span>
+                  </div>
+                ) : (
+                  <p>
+                    <span className={`status status-${detail.approval.status}`}>{detail.approval.status}</span> by the operator
+                  </p>
+                )}
+                {problem && <p className="problem">{problem}</p>}
+              </div>
+            )}
+
+            {detail.error && <p className="problem">{detail.error}</p>}
+            {detail.output && (
+              <>
+                <h3>Its written review</h3>
+                <pre>{detail.output}</pre>
+              </>
+            )}
+            <p className="footnote">
+              {detail.tool_calls ?? 0} tool calls, {Number(detail.tokens_in ?? 0) + Number(detail.tokens_out ?? 0)} tokens, {detail.seconds ?? "?"} seconds
+              {detail.agent ? `, by ${detail.agent}` : ""}
+              {Number((detail as Record<string, unknown>).repaired_tool_names ?? 0) > 0 ? ", malformed tool call repaired" : ""}
+            </p>
+          </div>
+        </div>
+      </section>
+    </div>
   );
 }
 
@@ -441,12 +592,25 @@ function Dashboard({ client, onUnauthorized }: { client: Client; onUnauthorized:
 
   async function select(id: string) {
     setSelected(id);
+    history.replaceState(null, "", `#review=${encodeURIComponent(id)}`);
     try {
       setDetail(await client.task(id));
     } catch {
       setDetail(null);
     }
   }
+
+  const closeDetail = useCallback(() => {
+    setSelected("");
+    setDetail(null);
+    history.replaceState(null, "", location.pathname);
+  }, []);
+
+  useEffect(() => {
+    const id = decodeURIComponent(location.hash.replace(/^#review=/, ""));
+    if (id && location.hash.startsWith("#review=")) select(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const count = (s: string) => summary?.tasks[s] ?? 0;
   const working = agents.filter((a) => a.state === "working").length;
@@ -489,19 +653,12 @@ function Dashboard({ client, onUnauthorized }: { client: Client; onUnauthorized:
 
       <Seats agents={agents} />
 
+      {detail && <Detail detail={detail} client={client} refresh={refresh} onClose={closeDetail} />}
+
       <div className="columns">
         <div className="col">
           <Submit client={client} onSubmitted={select} setSize={setSize} />
           <Tasks tasks={tasks} selected={selected} onSelect={select} />
-          {detail && (
-            <Detail
-              detail={detail}
-              onClose={() => {
-                setSelected("");
-                setDetail(null);
-              }}
-            />
-          )}
         </div>
         <div className="col">
           <Accuracy score={score} onSelect={select} />

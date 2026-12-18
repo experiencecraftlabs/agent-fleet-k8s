@@ -64,6 +64,11 @@ async def test_queue_and_score_the_set(client, monkeypatch):  # noqa: F811
     broke = f"set-{run}-1-INT-2009"
     await r.hset(f"fleet:task:{broke}", mapping={"status": "failed", "error": "timed out"})
 
+    detail = (await c.get(f"/api/tasks/{filed}", headers=KEY)).json()
+    assert detail["input"].startswith("[Synthetic call transcript")
+    assert detail["approval"]["approval_id"] == "APR-0000aaaa" and detail["got"] == "escalate"
+    assert detail["expected"]["disposition"] == "escalate" and detail["expected"]["misses"] == ["out-of-policy promise"]
+
     score = (await c.get(f"/api/dataset/score?run={run}", headers=KEY)).json()
     assert score["total"] == 80 and score["scored"] == 4 and score["correct"] == 2
     assert score["failed"] == 1 and score["failure_reasons"] == {"timed out": 1} and score["unfinished"] == 75

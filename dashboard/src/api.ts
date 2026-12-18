@@ -25,7 +25,13 @@ export type FleetEvent = {
   data: Record<string, unknown>;
 };
 
-export type TaskDetail = Task & { events: FleetEvent[] };
+export type TaskDetail = Task & {
+  events: FleetEvent[];
+  approval: Approval | null;
+  got: string;
+  expected: { disposition: string; misses: string[]; type: string; difficulty: string } | null;
+  interaction_id?: string;
+};
 
 export type Approval = {
   approval_id: string;
