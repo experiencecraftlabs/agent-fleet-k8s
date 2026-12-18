@@ -81,3 +81,14 @@ def test_tool_service_serves_interaction_records_from_the_set(monkeypatch):
     record = json.loads(server.get_interaction("INT-2017"))
     assert record["queue"] == "Billing" and record["interaction_id"] == "INT-2017"
     assert json.loads(server.get_interaction("INT-1001"))["agent_name"] == "Dana"
+
+
+def test_dispositions_are_read_however_the_model_spells_them():
+    import app as api
+
+    assert api.written_disposition("DISPOSITION: follow\u2011up needed") == "follow-up needed"   # non-breaking hyphen
+    assert api.written_disposition("**Disposition** \u2013 Escalated to a supervisor") == "escalate"
+    assert api.written_disposition("DISPOSITION: Follow up needed") == "follow-up needed"
+    assert api.written_disposition("DISPOSITION:\nresolved") == "resolved"
+    assert api.written_disposition("No verdict here") == ""
+    assert api.canonical("Escalation") == "escalate" and api.canonical("unsure") == ""

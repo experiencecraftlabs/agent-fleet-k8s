@@ -191,7 +191,25 @@ async def reject(approval_id: str, r: Any = Depends(get_redis)) -> dict[str, Any
     return await decide(r, approval_id, "rejected")
 
 
-DISPOSITION = re.compile(r"DISPOSITION\W+(resolved|follow-up needed|escalate)", re.IGNORECASE)
+DASHES = dict.fromkeys(map(ord, "\u2010\u2011\u2012\u2013\u2014\u2212"), "-")
+DISPOSITION = re.compile(r"disposition\W+(resolved|follow[- ]up|escalat)")
+
+
+def canonical(word: str) -> str:
+    """Maps the ways a model spells a disposition onto the three allowed values."""
+    w = word.translate(DASHES).strip().lower()
+    if w.startswith("escalat"):
+        return "escalate"
+    if w.startswith("follow"):
+        return "follow-up needed"
+    if w.startswith("resolved"):
+        return "resolved"
+    return ""
+
+
+def written_disposition(text: str) -> str:
+    found = DISPOSITION.search((text or "").translate(DASHES).lower())
+    return canonical(found.group(1)) if found else ""
 
 
 def load_dataset() -> list[dict[str, Any]]:
@@ -258,10 +276,9 @@ async def dataset_score(run: str = "", r: Any = Depends(get_redis)) -> dict[str,
         # approval. Fall back to its written reply only if it filed nothing.
         got = ""
         if t.get("approval_id"):
-            got = (await r.hget(f"fleet:approval:{t['approval_id']}", "disposition")) or ""
+            got = canonical((await r.hget(f"fleet:approval:{t['approval_id']}", "disposition")) or "")
         if not got:
-            found = DISPOSITION.search(t.get("output") or "")
-            got = found.group(1).lower() if found else "no disposition given"
+            got = written_disposition(t.get("output") or "") or "no disposition given"
         bucket = by_difficulty.setdefault(t.get("difficulty", "unknown"), {"correct": 0, "total": 0})
         bucket["total"] += 1
         if got == t["expected_disposition"]:
@@ -272,7 +289,7 @@ async def dataset_score(run: str = "", r: Any = Depends(get_redis)) -> dict[str,
     wrong.sort(key=lambda w: w["interaction_id"])
     reasons: dict[str, int] = {}
     for t in failed:
-        why = (t.get("error") or "unknown")[:80]
+        why = re.sub(r" in agent \S+$", "", (t.get("error") or "unknown"))[:80]
         reasons[why] = reasons.get(why, 0) + 1
     return {
         "total": len(tasks),

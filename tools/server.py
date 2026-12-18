@@ -29,6 +29,7 @@ REDIS_URL = os.environ.get("REDIS_URL", "")
 EVENTS = "fleet:events"
 DISPOSITIONS = {"resolved", "follow-up needed", "escalate"}
 WORD = re.compile(r"[a-z0-9]+")
+DASHES = dict.fromkeys(map(ord, "\u2010\u2011\u2012\u2013\u2014\u2212"), "-")
 
 server = MCPServer(
     "fleet-tools",
@@ -98,7 +99,11 @@ def get_interaction(interaction_id: str) -> str:
 @server.tool()
 async def file_disposition(interaction_id: str, disposition: str, qa_score: int, notes: str) -> str:
     """File the QA result for an interaction. disposition is one of: resolved, follow-up needed, escalate. qa_score is 1 to 5. This submits the result for human approval; it is not final until approved."""
-    disposition = disposition.strip().lower()
+    disposition = disposition.translate(DASHES).strip().lower()
+    if disposition.startswith("escalat"):
+        disposition = "escalate"
+    elif disposition.startswith("follow"):
+        disposition = "follow-up needed"
     if disposition not in DISPOSITIONS:
         return f"Rejected: disposition must be one of {sorted(DISPOSITIONS)}."
     if not 1 <= int(qa_score) <= 5:

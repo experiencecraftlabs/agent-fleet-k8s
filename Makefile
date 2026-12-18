@@ -38,6 +38,9 @@ endif
 # Private images need pull credentials: set GHCR_USER and GHCR_TOKEN in .env.
 PULL_FLAG   := $(if $(and $(filter cloud,$(ENV)),$(shell grep -s '^GHCR_TOKEN=.' .env)),--set 'imagePullSecrets[0].name=ghcr',)
 IMAGE_FLAGS := $(PULL_FLAG) --set agents.image=$(AGENT_IMAGE) --set tools.image=$(TOOLS_IMAGE) --set api.image=$(API_IMAGE) --set dashboard.image=$(DASH_IMAGE)
+# Optional spend ceiling per agent, in dollars, from AGENT_BUDGET_USD in .env.
+BUDGET ?= $(shell [ -f .env ] && sed -n 's/^AGENT_BUDGET_USD=//p' .env | tail -1)
+BUDGET_FLAG := $(if $(BUDGET),--set agents.key.maxBudgetUsd=$(BUDGET),)
 # Extra Helm flags, e.g. EXTRA_VALUES="-f deploy/chart/agent-fleet/values-ci.yaml"
 EXTRA_VALUES ?=
 # One-off model choice for the agent-default alias: an OpenRouter model ID.
@@ -48,7 +51,7 @@ MODEL ?= $(shell [ -f .env ] && sed -n 's/^MODEL=//p' .env | tail -1)
 # Helm replaces a list wholesale on --set, so the alias is set alongside the route.
 MODEL_FLAG := $(if $(MODEL),--set-string 'gateway.models[0].alias=agent-default' --set-string 'gateway.models[0].route=openrouter/$(MODEL)',)
 
-.PHONY: help check-tools lint images test local-up local-down status smoke logs model open key dataset deploy up down failures
+.PHONY: help check-tools lint images test local-up local-down status smoke logs model open key dataset deploy up down failures report
 
 help:
 	@echo "make local-up    create the k3d cluster and install the platform layer"
@@ -91,7 +94,7 @@ deploy:
 	kubectl --context $(KCTX) create namespace $(NS) --dry-run=client -o yaml | kubectl --context $(KCTX) apply -f -
 	KUBE_CONTEXT=$(KCTX) NAMESPACE=$(NS) bash scripts/create-secrets.sh
 	helm upgrade --install $(RELEASE) $(CHART) --kube-context $(KCTX) -n $(NS) \
-	  -f $(CHART)/$(VALUES) $(EXTRA_VALUES) $(MODEL_FLAG) $(IMAGE_FLAGS) \
+	  -f $(CHART)/$(VALUES) $(EXTRA_VALUES) $(MODEL_FLAG) $(BUDGET_FLAG) $(IMAGE_FLAGS) \
 	  --wait --timeout 15m
 
 # --- the managed cluster -----------------------------------------------------
@@ -135,6 +138,11 @@ open:
 
 key:
 	@kubectl --context $(KCTX) -n $(NS) get secret agent-fleet-secrets -o jsonpath='{.data.CONTROL_API_KEY}' | base64 --decode; echo
+
+# For the latest run of the sample set: the score, then every disagreement
+# with what the agent filed, what its tools told it, and the end of its reply.
+report:
+	KUBE_CONTEXT=$(KCTX) NAMESPACE=$(NS) RELEASE=$(RELEASE) bash scripts/report.sh
 
 # Lists every failed review with the reason it failed.
 failures:

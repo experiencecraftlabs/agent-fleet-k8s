@@ -161,3 +161,11 @@ async def test_leaked_control_tokens_in_a_tool_name_are_repaired(tools_url):
     assert task["tool_calls"] == "1" and task["repaired_tool_names"] == "1"
     results = [m for m in seen[-1]["messages"] if m["role"] == "tool"]
     assert len(results) == 1, "the repaired call reached the real tool"
+
+
+async def test_write_tool_accepts_typographic_hyphens(tools_url):
+    _, shared = tools_url
+    out = await tool_server.file_disposition("INT-2003", "Follow\u2011up needed", 4, "Disclosure missing.")
+    assert out.startswith("Submitted for human approval"), out
+    keys = [k async for k in shared.scan_iter("fleet:approval:*")]
+    assert (await shared.hgetall(keys[0]))["disposition"] == "follow-up needed"
