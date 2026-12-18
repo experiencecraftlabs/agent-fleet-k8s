@@ -50,7 +50,7 @@ Agents hold no database credentials and never call the control API. They emit ev
 
 ## Scaling and recovery
 
-**The fleet follows the queue.** KEDA reads two numbers from the task stream: calls waiting and calls in hand. It adds one agent for every four calls waiting, up to 10, and keeps one agent for every call in hand so that nobody busy is removed. After the queue has been quiet for a minute the fleet returns to 3. An agent that is removed finishes its call first.
+**The fleet follows the queue.** KEDA reads two numbers from the task stream: calls waiting and calls in hand. It adds one agent for every two calls waiting, up to 10, and keeps one agent for every call in hand so that nobody busy is removed. After the queue has been quiet for a minute the fleet returns to 3. An agent that is removed finishes its call first.
 
 **Agents can be killed on purpose.** Each seat on the dashboard has a Crash control that makes that agent exit abruptly, mid-task if it has one. `make kill AGENT=3` deletes the pod outright. Either way Kubernetes brings the agent back under the same name and another agent adopts the call it dropped. The dashboard needs no Kubernetes permissions for this: it leaves a note in Redis that the agent acts on.
 
