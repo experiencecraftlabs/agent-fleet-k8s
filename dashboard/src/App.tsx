@@ -4,6 +4,7 @@ import {
   Approval,
   Client,
   FleetEvent,
+  Score,
   Summary,
   Task,
   TaskDetail,
@@ -105,10 +106,24 @@ function Seats({ agents }: { agents: Agent[] }) {
   );
 }
 
-function Submit({ client, onSubmitted }: { client: Client; onSubmitted: (id: string) => void }) {
+function Submit({ client, onSubmitted, setSize }: { client: Client; onSubmitted: (id: string) => void; setSize: number }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
+  const [note, setNote] = useState("");
+
+  async function sendSet() {
+    setBusy(true);
+    setProblem("");
+    try {
+      const { queued } = await client.queueSet();
+      setNote(`Queued ${queued} sample calls.`);
+    } catch (err) {
+      setProblem(err instanceof Error ? err.message : "The sample calls could not be queued.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function send() {
     setBusy(true);
@@ -141,7 +156,13 @@ function Submit({ client, onSubmitted }: { client: Client; onSubmitted: (id: str
         <button type="button" className="quiet" onClick={() => setText(SAMPLE)}>
           Use the sample call
         </button>
+        {setSize > 0 && (
+          <button type="button" className="quiet" onClick={sendSet} disabled={busy}>
+            Queue all {setSize} sample calls
+          </button>
+        )}
       </div>
+      {note && <p className="note">{note}</p>}
       {problem && <p className="problem">{problem}</p>}
     </section>
   );
@@ -274,6 +295,50 @@ function Approvals({ approvals, client, refresh }: { approvals: Approval[]; clie
   );
 }
 
+function Accuracy({ score, onSelect }: { score: Score | null; onSelect: (id: string) => void }) {
+  if (!score || score.total === 0) return null;
+  return (
+    <section className="panel">
+      <h2>Agreement with the answer key</h2>
+      {score.scored === 0 ? (
+        <p className="empty">Sample calls are queued. Results appear as reviews finish.</p>
+      ) : (
+        <p className="agreement">
+          <strong>
+            {score.correct} of {score.scored}
+          </strong>{" "}
+          finished reviews chose the expected disposition
+          {score.unfinished > 0 ? `, with ${score.unfinished} still to finish` : ""}.
+        </p>
+      )}
+      {Object.keys(score.by_difficulty).length > 0 && (
+        <ul className="decided">
+          {Object.entries(score.by_difficulty).map(([level, s]) => (
+            <li key={level}>
+              {level} calls: {s.correct} of {s.total}
+            </li>
+          ))}
+        </ul>
+      )}
+      {score.wrong.length > 0 && (
+        <>
+          <h3>Where the agents disagreed</h3>
+          <ul className="decided">
+            {score.wrong.slice(0, 12).map((w) => (
+              <li key={w.task_id}>
+                <button type="button" className="link" onClick={() => onSelect(w.task_id)}>
+                  {w.interaction_id}
+                </button>{" "}
+                expected {w.expected}, agent chose {w.got}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}
+
 function Feed({ events, live }: { events: FleetEvent[]; live: boolean }) {
   return (
     <section className="panel">
@@ -303,6 +368,8 @@ function Dashboard({ client, onUnauthorized }: { client: Client; onUnauthorized:
   const [tasks, setTasks] = useState<Task[]>([]);
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [summary, setSummary] = useState<Summary | null>(null);
+  const [score, setScore] = useState<Score | null>(null);
+  const [setSize, setSetSize] = useState(0);
   const [events, setEvents] = useState<FleetEvent[]>([]);
   const [live, setLive] = useState(false);
   const [selected, setSelected] = useState("");
@@ -313,7 +380,14 @@ function Dashboard({ client, onUnauthorized }: { client: Client; onUnauthorized:
 
   const refresh = useCallback(async () => {
     try {
-      const [a, t, p, s] = await Promise.all([client.agents(), client.tasks(), client.approvals(), client.summary()]);
+      const [a, t, p, s, sc] = await Promise.all([
+        client.agents(),
+        client.tasks(),
+        client.approvals(),
+        client.summary(),
+        client.score(),
+      ]);
+      setScore(sc);
       setAgents(a);
       setTasks(t);
       setApprovals(p);
@@ -325,6 +399,10 @@ function Dashboard({ client, onUnauthorized }: { client: Client; onUnauthorized:
       else setProblem("The control API is not answering. Retrying.");
     }
   }, [client, onUnauthorized]);
+
+  useEffect(() => {
+    client.dataset().then((d) => setSetSize(d.calls)).catch(() => setSetSize(0));
+  }, [client]);
 
   useEffect(() => {
     refresh();
@@ -405,7 +483,7 @@ function Dashboard({ client, onUnauthorized }: { client: Client; onUnauthorized:
 
       <div className="columns">
         <div className="col">
-          <Submit client={client} onSubmitted={select} />
+          <Submit client={client} onSubmitted={select} setSize={setSize} />
           <Tasks tasks={tasks} selected={selected} onSelect={select} />
           {detail && (
             <Detail
@@ -418,6 +496,7 @@ function Dashboard({ client, onUnauthorized }: { client: Client; onUnauthorized:
           )}
         </div>
         <div className="col">
+          <Accuracy score={score} onSelect={select} />
           <Approvals approvals={approvals} client={client} refresh={refresh} />
           <Feed events={events} live={live} />
         </div>

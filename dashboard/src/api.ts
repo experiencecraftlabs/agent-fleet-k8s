@@ -44,6 +44,15 @@ export type Summary = {
   approvals_pending: number;
 };
 
+export type Score = {
+  total: number;
+  scored: number;
+  correct: number;
+  unfinished: number;
+  by_difficulty: Record<string, { correct: number; total: number }>;
+  wrong: { task_id: string; interaction_id: string; expected: string; got: string; difficulty: string }[];
+};
+
 export class Unauthorized extends Error {}
 
 export function makeClient(key: string) {
@@ -66,6 +75,9 @@ export function makeClient(key: string) {
     summary: () => call<Summary>("/api/summary"),
     approvals: () => call<Approval[]>("/api/approvals"),
     submit: (input: string) => call<{ task_id: string }>("/api/tasks", { method: "POST", body: JSON.stringify({ input }) }),
+    dataset: () => call<{ calls: number }>("/api/dataset"),
+    score: () => call<Score>("/api/dataset/score"),
+    queueSet: () => call<{ run: string; queued: number }>("/api/dataset/queue", { method: "POST", body: JSON.stringify({ rounds: 1 }) }),
     decide: (id: string, decision: "approve" | "reject") =>
       call<Approval>(`/api/approvals/${encodeURIComponent(id)}/${decision}`, { method: "POST" }),
 

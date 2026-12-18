@@ -121,6 +121,16 @@ textarea {
   background: #fff;
 }
 
+.note {
+  color: var(--idle);
+  font-weight: 600;
+}
+
+.agreement strong {
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
 .empty {
   color: var(--muted);
 }

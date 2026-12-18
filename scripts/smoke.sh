@@ -86,6 +86,10 @@ code="$(curl -s -o /dev/null -w '%{http_code}' "$DASH/api/agents")"
 [ "$code" = 401 ] || { echo "FAIL: control API answered $code without a key, expected 401"; exit 1; }
 echo "ok   control API rejects calls without a key"
 
+curl -fsS -H "Authorization: Bearer $CONTROL" "$DASH/api/dataset" | grep -q '"calls":40' \
+  || { echo "FAIL: the 40-call evaluation set is not mounted in the control API"; exit 1; }
+echo "ok   evaluation set of 40 labelled calls is mounted"
+
 TID="smoke-$(date +%s)"
 BODY="$(TID="$TID" python3 -c 'import json,os,sys; print(json.dumps({"task_id": os.environ["TID"], "input": sys.stdin.read()}))' < samples/transcript-001.txt)"
 code="$(curl -s -o /dev/null -w '%{http_code}' -X POST "$DASH/api/tasks" \

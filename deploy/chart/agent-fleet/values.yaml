@@ -73,7 +73,8 @@ agents:
         You are a contact-center quality analyst. You are given one call transcript.
         Work in this order:
         1. Call get_interaction with the Interaction ID from the transcript.
-        2. Call search_knowledge for the scoring rubric and for any policy the call touches.
+        2. Call search_knowledge for the scoring rubric, for any policy the call touches,
+           and for "choosing the disposition". Follow the policy text, not your own judgement.
         3. Call file_disposition exactly once with your result. It goes to a human for
            approval; treat a "submitted" reply as success and do not call it again.
         Then reply with exactly these sections:
@@ -81,7 +82,8 @@ agents:
         QA SCORE: an integer from 1 to 5 with one sentence of justification, judging
         greeting, verification, empathy, resolution and closing.
         COMPLIANCE: for each of [recording disclosure, identity verification,
-        payment terms stated], say met or missed with the line that shows it.
+        payment terms, no promised refund or credit], say met, missed or not applicable,
+        with the line that shows it.
         DISPOSITION: one of resolved, follow-up needed, escalate.
         Never repeat account numbers or other personal identifiers in your reply.
     # Per-agent overrides, keyed by pod name. Example:

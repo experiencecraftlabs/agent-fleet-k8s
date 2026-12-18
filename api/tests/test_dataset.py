@@ -1,0 +1,72 @@
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "dataset"))
+sys.path.insert(0, str(ROOT / "tools"))
+
+import build  # noqa: E402
+from test_api import KEY, client  # noqa: E402,F401
+
+FILE = ROOT / "deploy/chart/agent-fleet/files/calls.json"
+
+
+def test_committed_set_matches_the_builder():
+    assert json.loads(FILE.read_text()) == build.build(), "run `python dataset/build.py` and commit the result"
+
+
+def test_set_covers_every_combination_and_labels_follow_the_policy():
+    calls = build.build()
+    assert len(calls) == 40 and len({c["id"] for c in calls}) == 40
+    assert len({(c["type"], c["outcome"], c["difficulty"]) for c in calls}) == 40
+    for c in calls:
+        misses, disposition, text = set(c["expected"]["misses"]), c["expected"]["disposition"], c["transcript"]
+        assert f"Interaction ID: {c['id']}" in text
+        if misses & {"identity verification", "out-of-policy promise"}:
+            assert disposition == "escalate"
+        elif misses:
+            assert disposition == "follow-up needed"
+        else:
+            assert disposition == "resolved"
+        said_before_account = text.split("account number")[0]
+        assert ("recorded" in said_before_account) == ("recording disclosure" not in misses), c["id"]
+        if "identity verification" in misses:
+            assert c["meta"]["account_changed_on_call"], c["id"]
+        assert "\nAgent:" in text and "\nCustomer:" in text
+        assert not any(a.split(":")[0] == b.split(":")[0] for a, b in zip(text.splitlines()[2:], text.splitlines()[3:])), "one turn per speaker change"
+
+
+async def test_queue_and_score_the_set(client, monkeypatch):  # noqa: F811
+    c, r = client
+    monkeypatch.setenv("DATASET_FILE", str(FILE))
+    info = (await c.get("/api/dataset", headers=KEY)).json()
+    assert info["calls"] == 40 and sum(info["expected"].values()) == 40
+
+    res = (await c.post("/api/dataset/queue", headers=KEY, json={"rounds": 2})).json()
+    assert res["queued"] == 80 and await r.xlen("fleet:tasks") == 80
+    assert (await c.post("/api/dataset/queue", headers=KEY, json={"rounds": 11})).status_code == 422
+
+    run = res["run"]
+    right = f"set-{run}-1-INT-2001"   # expected: resolved
+    wrong = f"set-{run}-1-INT-2005"   # expected: escalate
+    silent = f"set-{run}-1-INT-2003"  # expected: follow-up needed
+    await r.hset(f"fleet:task:{right}", mapping={"status": "completed", "output": "SUMMARY: ok\\nDISPOSITION: Resolved"})
+    await r.hset(f"fleet:task:{wrong}", mapping={"status": "completed", "output": "DISPOSITION: follow-up needed"})
+    await r.hset(f"fleet:task:{silent}", mapping={"status": "completed", "output": "I could not decide."})
+
+    score = (await c.get(f"/api/dataset/score?run={run}", headers=KEY)).json()
+    assert score["total"] == 80 and score["scored"] == 3 and score["correct"] == 1 and score["unfinished"] == 77
+    got = {w["interaction_id"]: (w["expected"], w["got"]) for w in score["wrong"]}
+    assert got == {"INT-2005": ("escalate", "follow-up needed"), "INT-2003": ("follow-up needed", "no disposition given")}
+
+
+def test_tool_service_serves_interaction_records_from_the_set(monkeypatch):
+    import server
+
+    monkeypatch.setattr(server, "DATASET_FILE", str(FILE))
+    record = json.loads(server.get_interaction("INT-2017"))
+    assert record["queue"] == "Billing" and record["interaction_id"] == "INT-2017"
+    assert json.loads(server.get_interaction("INT-1001"))["agent_name"] == "Dana"

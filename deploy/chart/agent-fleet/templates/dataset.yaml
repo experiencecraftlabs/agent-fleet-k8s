@@ -1,0 +1,11 @@
+# The evaluation set: 40 labelled calls. Mounted, not baked into images, so the
+# set can be swapped with a chart upgrade and no rebuild.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-dataset
+  labels:
+    {{- include "fleet.labels" . | nindent 4 }}
+data:
+  calls.json: |
+    {{- .Files.Get "files/calls.json" | nindent 4 }}

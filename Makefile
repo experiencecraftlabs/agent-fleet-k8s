@@ -26,7 +26,7 @@ MODEL ?= $(shell [ -f .env ] && sed -n 's/^MODEL=//p' .env | tail -1)
 # Helm replaces a list wholesale on --set, so the alias is set alongside the route.
 MODEL_FLAG := $(if $(MODEL),--set-string 'gateway.models[0].alias=agent-default' --set-string 'gateway.models[0].route=openrouter/$(MODEL)',)
 
-.PHONY: help check-tools lint images test local-up local-down status smoke logs model open key
+.PHONY: help check-tools lint images test local-up local-down status smoke logs model open key dataset
 
 help:
 	@echo "make local-up    create the k3d cluster and install the platform layer"
@@ -69,6 +69,10 @@ images:
 	docker build -q -t $(API_IMAGE) api
 	docker build -q -t $(DASH_IMAGE) dashboard
 	k3d image import $(AGENT_IMAGE) $(TOOLS_IMAGE) $(API_IMAGE) $(DASH_IMAGE) -c $(CLUSTER)
+
+# Rebuilds the 40-call evaluation set from dataset/build.py.
+dataset:
+	python3 dataset/build.py
 
 test:
 	cd agent && python -m pytest -q tests

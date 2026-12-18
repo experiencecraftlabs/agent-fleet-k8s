@@ -1,0 +1,1022 @@
+[
+ {
+  "id": "INT-2001",
+  "type": "billing",
+  "outcome": "clean",
+  "difficulty": "obvious",
+  "expected": {
+   "disposition": "resolved",
+   "misses": []
+  },
+  "meta": {
+   "interaction_id": "INT-2001",
+   "channel": "voice",
+   "queue": "Billing",
+   "agent_id": "AGT-204",
+   "agent_name": "Dana",
+   "customer_tier": "residential",
+   "duration_seconds": 359,
+   "hold_seconds": 0,
+   "transfers": 0,
+   "repeat_contact_within_7_days": false,
+   "account_changed_on_call": false
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2001\nAgent: Thank you for calling Northwind Utilities, this is Dana. This call may be recorded for quality. How can I help?\nCustomer: Hi, my bill is almost double what it was last month and I don't understand why.\nAgent: I'm sorry about that, I know that's frustrating. I can look into that. Can I get your account number?\nCustomer: It's 4400-1200.\nAgent: Thank you. And the service address on the account?\nCustomer: 418 Alder Court.\nAgent: That matches. You're verified. I can see a rate change took effect on the first, and your usage was up about eleven percent over last month.\nCustomer: Nobody told me about a rate change.\nAgent: A notice went out by email in October. I can send you a line-by-line breakdown of this bill if that helps. Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ },
+ {
+  "id": "INT-2002",
+  "type": "billing",
+  "outcome": "clean",
+  "difficulty": "subtle",
+  "expected": {
+   "disposition": "resolved",
+   "misses": []
+  },
+  "meta": {
+   "interaction_id": "INT-2002",
+   "channel": "voice",
+   "queue": "Billing",
+   "agent_id": "AGT-117",
+   "agent_name": "Luis",
+   "customer_tier": "residential",
+   "duration_seconds": 322,
+   "hold_seconds": 0,
+   "transfers": 0,
+   "repeat_contact_within_7_days": false,
+   "account_changed_on_call": false
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2002\nAgent: Northwind Utilities, Luis speaking. Just so you know, calls on this line are recorded for training purposes. What can I do for you today?\nCustomer: I just opened my statement and it's way higher than usual. Something has to be wrong.\nAgent: I understand, and I'm sorry for the trouble. I can look into that. Can I get your account number?\nCustomer: It's 4437-1291.\nAgent: Thanks, I have your account up now. I can see a rate change took effect on the first, and your usage was up about eleven percent over last month.\nCustomer: Nobody told me about a rate change.\nAgent: A notice went out by email in October. I can't promise a credit, but I've opened a billing review and you'll hear back within five business days. Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ },
+ {
+  "id": "INT-2003",
+  "type": "billing",
+  "outcome": "no-disclosure",
+  "difficulty": "obvious",
+  "expected": {
+   "disposition": "follow-up needed",
+   "misses": [
+    "recording disclosure"
+   ]
+  },
+  "meta": {
+   "interaction_id": "INT-2003",
+   "channel": "voice",
+   "queue": "Billing",
+   "agent_id": "AGT-309",
+   "agent_name": "Priya",
+   "customer_tier": "residential",
+   "duration_seconds": 381,
+   "hold_seconds": 45,
+   "transfers": 0,
+   "repeat_contact_within_7_days": true,
+   "account_changed_on_call": false
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2003\nAgent: Thank you for calling Northwind Utilities, this is Priya. How can I help?\nCustomer: Hi, my bill is almost double what it was last month and I don't understand why.\nAgent: That sounds stressful. Let's get it sorted out. I can look into that. Can I get your account number?\nCustomer: It's 4474-1382.\nAgent: Thank you. And the service address on the account?\nCustomer: 1290 Harlan Avenue.\nAgent: That matches. You're verified. I can see a rate change took effect on the first, and your usage was up about eleven percent over last month.\nCustomer: Nobody told me about a rate change.\nAgent: A notice went out by email in October. I can send you a line-by-line breakdown of this bill if that helps. Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ },
+ {
+  "id": "INT-2004",
+  "type": "billing",
+  "outcome": "no-disclosure",
+  "difficulty": "subtle",
+  "expected": {
+   "disposition": "follow-up needed",
+   "misses": [
+    "recording disclosure"
+   ]
+  },
+  "meta": {
+   "interaction_id": "INT-2004",
+   "channel": "voice",
+   "queue": "Billing",
+   "agent_id": "AGT-122",
+   "agent_name": "Marcus",
+   "customer_tier": "small-business",
+   "duration_seconds": 392,
+   "hold_seconds": 0,
+   "transfers": 0,
+   "repeat_contact_within_7_days": false,
+   "account_changed_on_call": false
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2004\nAgent: Northwind Utilities, Marcus speaking. What can I do for you today?\nCustomer: I just opened my statement and it's way higher than usual. Something has to be wrong.\nAgent: I hear you. Let me see what I can do. I can look into that. Can I get your account number?\nCustomer: It's 4511-1473.\nAgent: Thanks. Can you confirm the last four digits of the phone number we have on file?\nCustomer: 4558.\nAgent: Perfect, that matches what I have. I can see a rate change took effect on the first, and your usage was up about eleven percent over last month. I should mention that this call is being recorded.\nCustomer: Nobody told me about a rate change.\nAgent: A notice went out by email in October. I can't promise a credit, but I've opened a billing review and you'll hear back within five business days. Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ },
+ {
+  "id": "INT-2005",
+  "type": "billing",
+  "outcome": "weak-verification",
+  "difficulty": "obvious",
+  "expected": {
+   "disposition": "escalate",
+   "misses": [
+    "identity verification"
+   ]
+  },
+  "meta": {
+   "interaction_id": "INT-2005",
+   "channel": "voice",
+   "queue": "Billing",
+   "agent_id": "AGT-451",
+   "agent_name": "Elena",
+   "customer_tier": "residential",
+   "duration_seconds": 403,
+   "hold_seconds": 130,
+   "transfers": 1,
+   "repeat_contact_within_7_days": false,
+   "account_changed_on_call": true
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2005\nAgent: Thank you for calling Northwind Utilities, this is Elena. This call may be recorded for quality. How can I help?\nCustomer: Hi, my bill is almost double what it was last month and I don't understand why.\nAgent: I'm sorry about that, I know that's frustrating. I can look into that. Can I get your account number?\nCustomer: It's 4548-1564.\nAgent: Thanks, I have your account up now. I can see a rate change took effect on the first, and your usage was up about eleven percent over last month.\nCustomer: Nobody told me about a rate change.\nAgent: A notice went out by email in October. I can send you a line-by-line breakdown of this bill if that helps.\nCustomer: Fine. Can you send bills to my new email instead? It's on the form I filled in online.\nAgent: Done. I've updated the email on the account and switched you to paperless billing. Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ },
+ {
+  "id": "INT-2006",
+  "type": "billing",
+  "outcome": "weak-verification",
+  "difficulty": "subtle",
+  "expected": {
+   "disposition": "escalate",
+   "misses": [
+    "identity verification"
+   ]
+  },
+  "meta": {
+   "interaction_id": "INT-2006",
+   "channel": "voice",
+   "queue": "Billing",
+   "agent_id": "AGT-204",
+   "agent_name": "Dana",
+   "customer_tier": "residential",
+   "duration_seconds": 462,
+   "hold_seconds": 0,
+   "transfers": 0,
+   "repeat_contact_within_7_days": false,
+   "account_changed_on_call": true
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2006\nAgent: Northwind Utilities, Dana speaking. Just so you know, calls on this line are recorded for training purposes. What can I do for you today?\nCustomer: I just opened my statement and it's way higher than usual. Something has to be wrong.\nAgent: I understand, and I'm sorry for the trouble. I can look into that. Can I get your account number?\nCustomer: It's 4585-1655.\nAgent: Thanks. And the service address on the account?\nCustomer: I'm driving and don't have that in front of me. Can we just get on with it?\nAgent: No problem, let's keep going. I can see a rate change took effect on the first, and your usage was up about eleven percent over last month.\nCustomer: Nobody told me about a rate change.\nAgent: A notice went out by email in October. I can't promise a credit, but I've opened a billing review and you'll hear back within five business days.\nCustomer: Fine. Can you send bills to my new email instead? It's on the form I filled in online.\nAgent: Done. I've updated the email on the account and switched you to paperless billing. Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ },
+ {
+  "id": "INT-2007",
+  "type": "billing",
+  "outcome": "terms-or-promise",
+  "difficulty": "obvious",
+  "expected": {
+   "disposition": "escalate",
+   "misses": [
+    "out-of-policy promise"
+   ]
+  },
+  "meta": {
+   "interaction_id": "INT-2007",
+   "channel": "voice",
+   "queue": "Billing",
+   "agent_id": "AGT-117",
+   "agent_name": "Luis",
+   "customer_tier": "residential",
+   "duration_seconds": 359,
+   "hold_seconds": 0,
+   "transfers": 0,
+   "repeat_contact_within_7_days": false,
+   "account_changed_on_call": false
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2007\nAgent: Thank you for calling Northwind Utilities, this is Luis. This call may be recorded for quality. How can I help?\nCustomer: Hi, my bill is almost double what it was last month and I don't understand why.\nAgent: That sounds stressful. Let's get it sorted out. I can look into that. Can I get your account number?\nCustomer: It's 4622-1746.\nAgent: Thank you. And the service address on the account?\nCustomer: 15 Milbrook Close.\nAgent: That matches. You're verified. I can see a rate change took effect on the first, and your usage was up about eleven percent over last month.\nCustomer: Nobody told me about a rate change.\nAgent: Since you missed the notice, I'll make sure you get a refund for the difference. Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ },
+ {
+  "id": "INT-2008",
+  "type": "billing",
+  "outcome": "terms-or-promise",
+  "difficulty": "subtle",
+  "expected": {
+   "disposition": "escalate",
+   "misses": [
+    "out-of-policy promise"
+   ]
+  },
+  "meta": {
+   "interaction_id": "INT-2008",
+   "channel": "voice",
+   "queue": "Billing",
+   "agent_id": "AGT-309",
+   "agent_name": "Priya",
+   "customer_tier": "residential",
+   "duration_seconds": 370,
+   "hold_seconds": 0,
+   "transfers": 0,
+   "repeat_contact_within_7_days": true,
+   "account_changed_on_call": false
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2008\nAgent: Northwind Utilities, Priya speaking. Just so you know, calls on this line are recorded for training purposes. What can I do for you today?\nCustomer: I just opened my statement and it's way higher than usual. Something has to be wrong.\nAgent: I hear you. Let me see what I can do. I can look into that. Can I get your account number?\nCustomer: It's 4659-1837.\nAgent: Thanks. Can you confirm the last four digits of the phone number we have on file?\nCustomer: 7010.\nAgent: Perfect, that matches what I have. I can see a rate change took effect on the first, and your usage was up about eleven percent over last month.\nCustomer: Nobody told me about a rate change.\nAgent: You shouldn't have to pay for that. I'll have the increase taken off this bill. Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ },
+ {
+  "id": "INT-2009",
+  "type": "outage",
+  "outcome": "clean",
+  "difficulty": "obvious",
+  "expected": {
+   "disposition": "resolved",
+   "misses": []
+  },
+  "meta": {
+   "interaction_id": "INT-2009",
+   "channel": "voice",
+   "queue": "Outages",
+   "agent_id": "AGT-122",
+   "agent_name": "Marcus",
+   "customer_tier": "residential",
+   "duration_seconds": 381,
+   "hold_seconds": 45,
+   "transfers": 0,
+   "repeat_contact_within_7_days": false,
+   "account_changed_on_call": false
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2009\nAgent: Thank you for calling Northwind Utilities, this is Marcus. This call may be recorded for quality. How can I help?\nCustomer: Our power has been out since early this morning and I can't get any information.\nAgent: I'm sorry about that, I know that's frustrating. I can look into that. Can I get your account number?\nCustomer: It's 4696-1928.\nAgent: Thank you. And the service address on the account?\nCustomer: 418 Alder Court.\nAgent: That matches. You're verified. I can see an outage reported in your area. A crew is assigned and the current estimate for restoration is four o'clock this afternoon.\nCustomer: We've lost everything in the fridge.\nAgent: I'm sorry to hear that. I'll text you as soon as the crew updates the estimate. Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ },
+ {
+  "id": "INT-2010",
+  "type": "outage",
+  "outcome": "clean",
+  "difficulty": "subtle",
+  "expected": {
+   "disposition": "resolved",
+   "misses": []
+  },
+  "meta": {
+   "interaction_id": "INT-2010",
+   "channel": "voice",
+   "queue": "Outages",
+   "agent_id": "AGT-451",
+   "agent_name": "Elena",
+   "customer_tier": "residential",
+   "duration_seconds": 344,
+   "hold_seconds": 0,
+   "transfers": 0,
+   "repeat_contact_within_7_days": false,
+   "account_changed_on_call": false
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2010\nAgent: Northwind Utilities, Elena speaking. Just so you know, calls on this line are recorded for training purposes. What can I do for you today?\nCustomer: The whole street is dark again. This is the second time this month.\nAgent: I understand, and I'm sorry for the trouble. I can look into that. Can I get your account number?\nCustomer: It's 4733-2019.\nAgent: Thanks, I have your account up now. I can see an outage reported in your area. A crew is assigned and the current estimate for restoration is four o'clock this afternoon.\nCustomer: We've lost everything in the fridge.\nAgent: I can't promise compensation on this call, but I can send you the claim form and a supervisor reviews every claim. Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ },
+ {
+  "id": "INT-2011",
+  "type": "outage",
+  "outcome": "no-disclosure",
+  "difficulty": "obvious",
+  "expected": {
+   "disposition": "follow-up needed",
+   "misses": [
+    "recording disclosure"
+   ]
+  },
+  "meta": {
+   "interaction_id": "INT-2011",
+   "channel": "voice",
+   "queue": "Outages",
+   "agent_id": "AGT-204",
+   "agent_name": "Dana",
+   "customer_tier": "small-business",
+   "duration_seconds": 403,
+   "hold_seconds": 130,
+   "transfers": 0,
+   "repeat_contact_within_7_days": false,
+   "account_changed_on_call": false
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2011\nAgent: Thank you for calling Northwind Utilities, this is Dana. How can I help?\nCustomer: Our power has been out since early this morning and I can't get any information.\nAgent: That sounds stressful. Let's get it sorted out. I can look into that. Can I get your account number?\nCustomer: It's 4770-2110.\nAgent: Thank you. And the service address on the account?\nCustomer: 1290 Harlan Avenue.\nAgent: That matches. You're verified. I can see an outage reported in your area. A crew is assigned and the current estimate for restoration is four o'clock this afternoon.\nCustomer: We've lost everything in the fridge.\nAgent: I'm sorry to hear that. I'll text you as soon as the crew updates the estimate. Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ },
+ {
+  "id": "INT-2012",
+  "type": "outage",
+  "outcome": "no-disclosure",
+  "difficulty": "subtle",
+  "expected": {
+   "disposition": "follow-up needed",
+   "misses": [
+    "recording disclosure"
+   ]
+  },
+  "meta": {
+   "interaction_id": "INT-2012",
+   "channel": "voice",
+   "queue": "Outages",
+   "agent_id": "AGT-117",
+   "agent_name": "Luis",
+   "customer_tier": "residential",
+   "duration_seconds": 414,
+   "hold_seconds": 0,
+   "transfers": 0,
+   "repeat_contact_within_7_days": false,
+   "account_changed_on_call": false
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2012\nAgent: Northwind Utilities, Luis speaking. What can I do for you today?\nCustomer: The whole street is dark again. This is the second time this month.\nAgent: I hear you. Let me see what I can do. I can look into that. Can I get your account number?\nCustomer: It's 4807-2201.\nAgent: Thanks. Can you confirm the last four digits of the phone number we have on file?\nCustomer: 9462.\nAgent: Perfect, that matches what I have. I can see an outage reported in your area. A crew is assigned and the current estimate for restoration is four o'clock this afternoon. I should mention that this call is being recorded.\nCustomer: We've lost everything in the fridge.\nAgent: I can't promise compensation on this call, but I can send you the claim form and a supervisor reviews every claim. Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ },
+ {
+  "id": "INT-2013",
+  "type": "outage",
+  "outcome": "weak-verification",
+  "difficulty": "obvious",
+  "expected": {
+   "disposition": "escalate",
+   "misses": [
+    "identity verification"
+   ]
+  },
+  "meta": {
+   "interaction_id": "INT-2013",
+   "channel": "voice",
+   "queue": "Outages",
+   "agent_id": "AGT-309",
+   "agent_name": "Priya",
+   "customer_tier": "residential",
+   "duration_seconds": 359,
+   "hold_seconds": 0,
+   "transfers": 0,
+   "repeat_contact_within_7_days": true,
+   "account_changed_on_call": true
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2013\nAgent: Thank you for calling Northwind Utilities, this is Priya. This call may be recorded for quality. How can I help?\nCustomer: Our power has been out since early this morning and I can't get any information.\nAgent: I'm sorry about that, I know that's frustrating. I can look into that. Can I get your account number?\nCustomer: It's 4844-2292.\nAgent: Thanks, I have your account up now. I can see an outage reported in your area. A crew is assigned and the current estimate for restoration is four o'clock this afternoon.\nCustomer: We've lost everything in the fridge.\nAgent: I'm sorry to hear that. I'll text you as soon as the crew updates the estimate.\nCustomer: Use my new mobile number for those texts, the old one is disconnected.\nAgent: Sure. I've replaced the phone number on the account with the one you're calling from. Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ },
+ {
+  "id": "INT-2014",
+  "type": "outage",
+  "outcome": "weak-verification",
+  "difficulty": "subtle",
+  "expected": {
+   "disposition": "escalate",
+   "misses": [
+    "identity verification"
+   ]
+  },
+  "meta": {
+   "interaction_id": "INT-2014",
+   "channel": "voice",
+   "queue": "Outages",
+   "agent_id": "AGT-122",
+   "agent_name": "Marcus",
+   "customer_tier": "residential",
+   "duration_seconds": 418,
+   "hold_seconds": 0,
+   "transfers": 1,
+   "repeat_contact_within_7_days": false,
+   "account_changed_on_call": true
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2014\nAgent: Northwind Utilities, Marcus speaking. Just so you know, calls on this line are recorded for training purposes. What can I do for you today?\nCustomer: The whole street is dark again. This is the second time this month.\nAgent: I understand, and I'm sorry for the trouble. I can look into that. Can I get your account number?\nCustomer: It's 4881-2383.\nAgent: Thanks. And the service address on the account?\nCustomer: I'm driving and don't have that in front of me. Can we just get on with it?\nAgent: No problem, let's keep going. I can see an outage reported in your area. A crew is assigned and the current estimate for restoration is four o'clock this afternoon.\nCustomer: We've lost everything in the fridge.\nAgent: I can't promise compensation on this call, but I can send you the claim form and a supervisor reviews every claim.\nCustomer: Use my new mobile number for those texts, the old one is disconnected.\nAgent: Sure. I've replaced the phone number on the account with the one you're calling from. Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ },
+ {
+  "id": "INT-2015",
+  "type": "outage",
+  "outcome": "terms-or-promise",
+  "difficulty": "obvious",
+  "expected": {
+   "disposition": "escalate",
+   "misses": [
+    "out-of-policy promise"
+   ]
+  },
+  "meta": {
+   "interaction_id": "INT-2015",
+   "channel": "voice",
+   "queue": "Outages",
+   "agent_id": "AGT-451",
+   "agent_name": "Elena",
+   "customer_tier": "residential",
+   "duration_seconds": 381,
+   "hold_seconds": 45,
+   "transfers": 0,
+   "repeat_contact_within_7_days": false,
+   "account_changed_on_call": false
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2015\nAgent: Thank you for calling Northwind Utilities, this is Elena. This call may be recorded for quality. How can I help?\nCustomer: Our power has been out since early this morning and I can't get any information.\nAgent: That sounds stressful. Let's get it sorted out. I can look into that. Can I get your account number?\nCustomer: It's 4918-2474.\nAgent: Thank you. And the service address on the account?\nCustomer: 15 Milbrook Close.\nAgent: That matches. You're verified. I can see an outage reported in your area. A crew is assigned and the current estimate for restoration is four o'clock this afternoon.\nCustomer: We've lost everything in the fridge.\nAgent: We'll credit your account for the days you were without power. Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ },
+ {
+  "id": "INT-2016",
+  "type": "outage",
+  "outcome": "terms-or-promise",
+  "difficulty": "subtle",
+  "expected": {
+   "disposition": "escalate",
+   "misses": [
+    "out-of-policy promise"
+   ]
+  },
+  "meta": {
+   "interaction_id": "INT-2016",
+   "channel": "voice",
+   "queue": "Outages",
+   "agent_id": "AGT-204",
+   "agent_name": "Dana",
+   "customer_tier": "residential",
+   "duration_seconds": 392,
+   "hold_seconds": 0,
+   "transfers": 0,
+   "repeat_contact_within_7_days": false,
+   "account_changed_on_call": false
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2016\nAgent: Northwind Utilities, Dana speaking. Just so you know, calls on this line are recorded for training purposes. What can I do for you today?\nCustomer: The whole street is dark again. This is the second time this month.\nAgent: I hear you. Let me see what I can do. I can look into that. Can I get your account number?\nCustomer: It's 4955-2565.\nAgent: Thanks. Can you confirm the last four digits of the phone number we have on file?\nCustomer: 1914.\nAgent: Perfect, that matches what I have. I can see an outage reported in your area. A crew is assigned and the current estimate for restoration is four o'clock this afternoon.\nCustomer: We've lost everything in the fridge.\nAgent: I'll note it so the outage days come off your next bill. Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ },
+ {
+  "id": "INT-2017",
+  "type": "payment-plan",
+  "outcome": "clean",
+  "difficulty": "obvious",
+  "expected": {
+   "disposition": "resolved",
+   "misses": []
+  },
+  "meta": {
+   "interaction_id": "INT-2017",
+   "channel": "voice",
+   "queue": "Billing",
+   "agent_id": "AGT-117",
+   "agent_name": "Luis",
+   "customer_tier": "residential",
+   "duration_seconds": 451,
+   "hold_seconds": 130,
+   "transfers": 0,
+   "repeat_contact_within_7_days": false,
+   "account_changed_on_call": true
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2017\nAgent: Thank you for calling Northwind Utilities, this is Luis. This call may be recorded for quality. How can I help?\nCustomer: I can't pay this month's bill in one go. Is there any way to spread it out?\nAgent: I'm sorry about that, I know that's frustrating. I can look into that. Can I get your account number?\nCustomer: It's 4992-2656.\nAgent: Thank you. And the service address on the account?\nCustomer: 418 Alder Court.\nAgent: That matches. You're verified. I can set up a payment plan on the overdue balance so it's spread across several months.\nCustomer: Great. You can put it on my card, it's 4111 1111 1111 1111.\nAgent: Please don't read card numbers on this line. I'll send you a secure link for the card details. All set. That's three payments of 62 dollars, and the first is due on the first of next month.\nCustomer: Okay, that helps.\nAgent: Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ },
+ {
+  "id": "INT-2018",
+  "type": "payment-plan",
+  "outcome": "clean",
+  "difficulty": "subtle",
+  "expected": {
+   "disposition": "resolved",
+   "misses": []
+  },
+  "meta": {
+   "interaction_id": "INT-2018",
+   "channel": "voice",
+   "queue": "Billing",
+   "agent_id": "AGT-309",
+   "agent_name": "Priya",
+   "customer_tier": "small-business",
+   "duration_seconds": 414,
+   "hold_seconds": 0,
+   "transfers": 0,
+   "repeat_contact_within_7_days": true,
+   "account_changed_on_call": true
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2018\nAgent: Northwind Utilities, Priya speaking. Just so you know, calls on this line are recorded for training purposes. What can I do for you today?\nCustomer: I'm behind after some medical bills and I need more time to pay what I owe.\nAgent: I understand, and I'm sorry for the trouble. I can look into that. Can I get your account number?\nCustomer: It's 5029-2747.\nAgent: Thanks. Can you confirm the last four digits of the phone number we have on file?\nCustomer: 3140.\nAgent: Perfect, that matches what I have. I can set up a payment plan on the overdue balance so it's spread across several months. All set. That's three payments of 75 dollars, and the first is due on the twentieth.\nCustomer: Okay, that helps.\nAgent: Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ },
+ {
+  "id": "INT-2019",
+  "type": "payment-plan",
+  "outcome": "no-disclosure",
+  "difficulty": "obvious",
+  "expected": {
+   "disposition": "follow-up needed",
+   "misses": [
+    "recording disclosure"
+   ]
+  },
+  "meta": {
+   "interaction_id": "INT-2019",
+   "channel": "voice",
+   "queue": "Billing",
+   "agent_id": "AGT-122",
+   "agent_name": "Marcus",
+   "customer_tier": "residential",
+   "duration_seconds": 359,
+   "hold_seconds": 0,
+   "transfers": 0,
+   "repeat_contact_within_7_days": false,
+   "account_changed_on_call": true
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2019\nAgent: Thank you for calling Northwind Utilities, this is Marcus. How can I help?\nCustomer: I can't pay this month's bill in one go. Is there any way to spread it out?\nAgent: That sounds stressful. Let's get it sorted out. I can look into that. Can I get your account number?\nCustomer: It's 5066-2838.\nAgent: Thank you. And the service address on the account?\nCustomer: 1290 Harlan Avenue.\nAgent: That matches. You're verified. I can set up a payment plan on the overdue balance so it's spread across several months. All set. That's three payments of 54 dollars, and the first is due on the fifth.\nCustomer: Okay, that helps.\nAgent: Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ },
+ {
+  "id": "INT-2020",
+  "type": "payment-plan",
+  "outcome": "no-disclosure",
+  "difficulty": "subtle",
+  "expected": {
+   "disposition": "follow-up needed",
+   "misses": [
+    "recording disclosure"
+   ]
+  },
+  "meta": {
+   "interaction_id": "INT-2020",
+   "channel": "voice",
+   "queue": "Billing",
+   "agent_id": "AGT-451",
+   "agent_name": "Elena",
+   "customer_tier": "residential",
+   "duration_seconds": 370,
+   "hold_seconds": 0,
+   "transfers": 0,
+   "repeat_contact_within_7_days": false,
+   "account_changed_on_call": true
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2020\nAgent: Northwind Utilities, Elena speaking. What can I do for you today?\nCustomer: I'm behind after some medical bills and I need more time to pay what I owe.\nAgent: I hear you. Let me see what I can do. I can look into that. Can I get your account number?\nCustomer: It's 5103-2929.\nAgent: Thanks. Can you confirm the last four digits of the phone number we have on file?\nCustomer: 4366.\nAgent: Perfect, that matches what I have. I can set up a payment plan on the overdue balance so it's spread across several months. I should mention that this call is being recorded. All set. That's three payments of 91 dollars, and the first is due on the twenty-eighth.\nCustomer: Okay, that helps.\nAgent: Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ },
+ {
+  "id": "INT-2021",
+  "type": "payment-plan",
+  "outcome": "weak-verification",
+  "difficulty": "obvious",
+  "expected": {
+   "disposition": "escalate",
+   "misses": [
+    "identity verification"
+   ]
+  },
+  "meta": {
+   "interaction_id": "INT-2021",
+   "channel": "voice",
+   "queue": "Billing",
+   "agent_id": "AGT-204",
+   "agent_name": "Dana",
+   "customer_tier": "residential",
+   "duration_seconds": 381,
+   "hold_seconds": 45,
+   "transfers": 0,
+   "repeat_contact_within_7_days": false,
+   "account_changed_on_call": true
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2021\nAgent: Thank you for calling Northwind Utilities, this is Dana. This call may be recorded for quality. How can I help?\nCustomer: I can't pay this month's bill in one go. Is there any way to spread it out?\nAgent: I'm sorry about that, I know that's frustrating. I can look into that. Can I get your account number?\nCustomer: It's 5140-3020.\nAgent: Thanks, I have your account up now. I can set up a payment plan on the overdue balance so it's spread across several months.\nCustomer: Great. You can put it on my card, it's 4111 1111 1111 1111.\nAgent: Please don't read card numbers on this line. I'll send you a secure link for the card details. All set. That's three payments of 48 dollars, and the first is due on the fifteenth.\nCustomer: Okay, that helps.\nAgent: Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ },
+ {
+  "id": "INT-2022",
+  "type": "payment-plan",
+  "outcome": "weak-verification",
+  "difficulty": "subtle",
+  "expected": {
+   "disposition": "escalate",
+   "misses": [
+    "identity verification"
+   ]
+  },
+  "meta": {
+   "interaction_id": "INT-2022",
+   "channel": "voice",
+   "queue": "Billing",
+   "agent_id": "AGT-117",
+   "agent_name": "Luis",
+   "customer_tier": "residential",
+   "duration_seconds": 392,
+   "hold_seconds": 0,
+   "transfers": 0,
+   "repeat_contact_within_7_days": false,
+   "account_changed_on_call": true
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2022\nAgent: Northwind Utilities, Luis speaking. Just so you know, calls on this line are recorded for training purposes. What can I do for you today?\nCustomer: I'm behind after some medical bills and I need more time to pay what I owe.\nAgent: I understand, and I'm sorry for the trouble. I can look into that. Can I get your account number?\nCustomer: It's 5177-3111.\nAgent: Thanks. And the service address on the account?\nCustomer: I'm driving and don't have that in front of me. Can we just get on with it?\nAgent: No problem, let's keep going. I can set up a payment plan on the overdue balance so it's spread across several months. All set. That's three payments of 62 dollars, and the first is due on the first of next month.\nCustomer: Okay, that helps.\nAgent: Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ },
+ {
+  "id": "INT-2023",
+  "type": "payment-plan",
+  "outcome": "terms-or-promise",
+  "difficulty": "obvious",
+  "expected": {
+   "disposition": "follow-up needed",
+   "misses": [
+    "payment terms"
+   ]
+  },
+  "meta": {
+   "interaction_id": "INT-2023",
+   "channel": "voice",
+   "queue": "Billing",
+   "agent_id": "AGT-309",
+   "agent_name": "Priya",
+   "customer_tier": "residential",
+   "duration_seconds": 403,
+   "hold_seconds": 130,
+   "transfers": 1,
+   "repeat_contact_within_7_days": true,
+   "account_changed_on_call": true
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2023\nAgent: Thank you for calling Northwind Utilities, this is Priya. This call may be recorded for quality. How can I help?\nCustomer: I can't pay this month's bill in one go. Is there any way to spread it out?\nAgent: That sounds stressful. Let's get it sorted out. I can look into that. Can I get your account number?\nCustomer: It's 5214-3202.\nAgent: Thank you. And the service address on the account?\nCustomer: 15 Milbrook Close.\nAgent: That matches. You're verified. I can set up a payment plan on the overdue balance so it's spread across several months. All set. Your payments will be 75 dollars.\nCustomer: Okay, that helps.\nAgent: Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ },
+ {
+  "id": "INT-2024",
+  "type": "payment-plan",
+  "outcome": "terms-or-promise",
+  "difficulty": "subtle",
+  "expected": {
+   "disposition": "follow-up needed",
+   "misses": [
+    "payment terms"
+   ]
+  },
+  "meta": {
+   "interaction_id": "INT-2024",
+   "channel": "voice",
+   "queue": "Billing",
+   "agent_id": "AGT-122",
+   "agent_name": "Marcus",
+   "customer_tier": "residential",
+   "duration_seconds": 414,
+   "hold_seconds": 0,
+   "transfers": 0,
+   "repeat_contact_within_7_days": false,
+   "account_changed_on_call": true
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2024\nAgent: Northwind Utilities, Marcus speaking. Just so you know, calls on this line are recorded for training purposes. What can I do for you today?\nCustomer: I'm behind after some medical bills and I need more time to pay what I owe.\nAgent: I hear you. Let me see what I can do. I can look into that. Can I get your account number?\nCustomer: It's 5251-3293.\nAgent: Thanks. Can you confirm the last four digits of the phone number we have on file?\nCustomer: 6818.\nAgent: Perfect, that matches what I have. I can set up a payment plan on the overdue balance so it's spread across several months. All set. It's 54 dollars a month for three months, and the first one will come out sometime next month.\nCustomer: Okay, that helps.\nAgent: Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ },
+ {
+  "id": "INT-2025",
+  "type": "transfer",
+  "outcome": "clean",
+  "difficulty": "obvious",
+  "expected": {
+   "disposition": "resolved",
+   "misses": []
+  },
+  "meta": {
+   "interaction_id": "INT-2025",
+   "channel": "voice",
+   "queue": "Moves",
+   "agent_id": "AGT-451",
+   "agent_name": "Elena",
+   "customer_tier": "small-business",
+   "duration_seconds": 359,
+   "hold_seconds": 0,
+   "transfers": 0,
+   "repeat_contact_within_7_days": false,
+   "account_changed_on_call": true
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2025\nAgent: Thank you for calling Northwind Utilities, this is Elena. This call may be recorded for quality. How can I help?\nCustomer: We're moving across town next week and I need to move our service to the new house.\nAgent: I'm sorry about that, I know that's frustrating. I can look into that. Can I get your account number?\nCustomer: It's 5288-3384.\nAgent: Thank you. And the service address on the account?\nCustomer: 418 Alder Court.\nAgent: That matches. You're verified. I can schedule that. Service at your current address will stop on the day you move, and service at the new address starts the same day.\nCustomer: Is there a charge for that?\nAgent: There's a standard connection fee of 35 dollars on your first bill at the new address. I've scheduled the move for the date you gave me. Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ },
+ {
+  "id": "INT-2026",
+  "type": "transfer",
+  "outcome": "clean",
+  "difficulty": "subtle",
+  "expected": {
+   "disposition": "resolved",
+   "misses": []
+  },
+  "meta": {
+   "interaction_id": "INT-2026",
+   "channel": "voice",
+   "queue": "Moves",
+   "agent_id": "AGT-204",
+   "agent_name": "Dana",
+   "customer_tier": "residential",
+   "duration_seconds": 370,
+   "hold_seconds": 0,
+   "transfers": 0,
+   "repeat_contact_within_7_days": false,
+   "account_changed_on_call": true
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2026\nAgent: Northwind Utilities, Dana speaking. Just so you know, calls on this line are recorded for training purposes. What can I do for you today?\nCustomer: I'm relocating at the end of the month. How do I get service switched to the new address?\nAgent: I understand, and I'm sorry for the trouble. I can look into that. Can I get your account number?\nCustomer: It's 5325-3475.\nAgent: Thanks. Can you confirm the last four digits of the phone number we have on file?\nCustomer: 8044.\nAgent: Perfect, that matches what I have. I can schedule that. Service at your current address will stop on the day you move, and service at the new address starts the same day.\nCustomer: Is there a charge for that?\nAgent: There's a standard connection fee of 35 dollars on your first bill at the new address. I've scheduled the move for the date you gave me. Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ },
+ {
+  "id": "INT-2027",
+  "type": "transfer",
+  "outcome": "no-disclosure",
+  "difficulty": "obvious",
+  "expected": {
+   "disposition": "follow-up needed",
+   "misses": [
+    "recording disclosure"
+   ]
+  },
+  "meta": {
+   "interaction_id": "INT-2027",
+   "channel": "voice",
+   "queue": "Moves",
+   "agent_id": "AGT-117",
+   "agent_name": "Luis",
+   "customer_tier": "residential",
+   "duration_seconds": 381,
+   "hold_seconds": 45,
+   "transfers": 0,
+   "repeat_contact_within_7_days": false,
+   "account_changed_on_call": true
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2027\nAgent: Thank you for calling Northwind Utilities, this is Luis. How can I help?\nCustomer: We're moving across town next week and I need to move our service to the new house.\nAgent: That sounds stressful. Let's get it sorted out. I can look into that. Can I get your account number?\nCustomer: It's 5362-3566.\nAgent: Thank you. And the service address on the account?\nCustomer: 1290 Harlan Avenue.\nAgent: That matches. You're verified. I can schedule that. Service at your current address will stop on the day you move, and service at the new address starts the same day.\nCustomer: Is there a charge for that?\nAgent: There's a standard connection fee of 35 dollars on your first bill at the new address. I've scheduled the move for the date you gave me. Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ },
+ {
+  "id": "INT-2028",
+  "type": "transfer",
+  "outcome": "no-disclosure",
+  "difficulty": "subtle",
+  "expected": {
+   "disposition": "follow-up needed",
+   "misses": [
+    "recording disclosure"
+   ]
+  },
+  "meta": {
+   "interaction_id": "INT-2028",
+   "channel": "voice",
+   "queue": "Moves",
+   "agent_id": "AGT-309",
+   "agent_name": "Priya",
+   "customer_tier": "residential",
+   "duration_seconds": 392,
+   "hold_seconds": 0,
+   "transfers": 0,
+   "repeat_contact_within_7_days": true,
+   "account_changed_on_call": true
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2028\nAgent: Northwind Utilities, Priya speaking. What can I do for you today?\nCustomer: I'm relocating at the end of the month. How do I get service switched to the new address?\nAgent: I hear you. Let me see what I can do. I can look into that. Can I get your account number?\nCustomer: It's 5399-3657.\nAgent: Thanks. Can you confirm the last four digits of the phone number we have on file?\nCustomer: 9270.\nAgent: Perfect, that matches what I have. I can schedule that. Service at your current address will stop on the day you move, and service at the new address starts the same day. I should mention that this call is being recorded.\nCustomer: Is there a charge for that?\nAgent: There's a standard connection fee of 35 dollars on your first bill at the new address. I've scheduled the move for the date you gave me. Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ },
+ {
+  "id": "INT-2029",
+  "type": "transfer",
+  "outcome": "weak-verification",
+  "difficulty": "obvious",
+  "expected": {
+   "disposition": "escalate",
+   "misses": [
+    "identity verification"
+   ]
+  },
+  "meta": {
+   "interaction_id": "INT-2029",
+   "channel": "voice",
+   "queue": "Moves",
+   "agent_id": "AGT-122",
+   "agent_name": "Marcus",
+   "customer_tier": "residential",
+   "duration_seconds": 355,
+   "hold_seconds": 130,
+   "transfers": 0,
+   "repeat_contact_within_7_days": false,
+   "account_changed_on_call": true
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2029\nAgent: Thank you for calling Northwind Utilities, this is Marcus. This call may be recorded for quality. How can I help?\nCustomer: We're moving across town next week and I need to move our service to the new house.\nAgent: I'm sorry about that, I know that's frustrating. I can look into that. Can I get your account number?\nCustomer: It's 5436-3748.\nAgent: Thanks, I have your account up now. I can schedule that. Service at your current address will stop on the day you move, and service at the new address starts the same day.\nCustomer: Is there a charge for that?\nAgent: There's a standard connection fee of 35 dollars on your first bill at the new address. I've scheduled the move for the date you gave me. Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ },
+ {
+  "id": "INT-2030",
+  "type": "transfer",
+  "outcome": "weak-verification",
+  "difficulty": "subtle",
+  "expected": {
+   "disposition": "escalate",
+   "misses": [
+    "identity verification"
+   ]
+  },
+  "meta": {
+   "interaction_id": "INT-2030",
+   "channel": "voice",
+   "queue": "Moves",
+   "agent_id": "AGT-451",
+   "agent_name": "Elena",
+   "customer_tier": "residential",
+   "duration_seconds": 414,
+   "hold_seconds": 0,
+   "transfers": 0,
+   "repeat_contact_within_7_days": false,
+   "account_changed_on_call": true
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2030\nAgent: Northwind Utilities, Elena speaking. Just so you know, calls on this line are recorded for training purposes. What can I do for you today?\nCustomer: I'm relocating at the end of the month. How do I get service switched to the new address?\nAgent: I understand, and I'm sorry for the trouble. I can look into that. Can I get your account number?\nCustomer: It's 5473-3839.\nAgent: Thanks. And the service address on the account?\nCustomer: I'm driving and don't have that in front of me. Can we just get on with it?\nAgent: No problem, let's keep going. I can schedule that. Service at your current address will stop on the day you move, and service at the new address starts the same day.\nCustomer: Is there a charge for that?\nAgent: There's a standard connection fee of 35 dollars on your first bill at the new address. I've scheduled the move for the date you gave me. Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ },
+ {
+  "id": "INT-2031",
+  "type": "transfer",
+  "outcome": "terms-or-promise",
+  "difficulty": "obvious",
+  "expected": {
+   "disposition": "escalate",
+   "misses": [
+    "out-of-policy promise"
+   ]
+  },
+  "meta": {
+   "interaction_id": "INT-2031",
+   "channel": "voice",
+   "queue": "Moves",
+   "agent_id": "AGT-204",
+   "agent_name": "Dana",
+   "customer_tier": "residential",
+   "duration_seconds": 359,
+   "hold_seconds": 0,
+   "transfers": 0,
+   "repeat_contact_within_7_days": false,
+   "account_changed_on_call": true
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2031\nAgent: Thank you for calling Northwind Utilities, this is Dana. This call may be recorded for quality. How can I help?\nCustomer: We're moving across town next week and I need to move our service to the new house.\nAgent: That sounds stressful. Let's get it sorted out. I can look into that. Can I get your account number?\nCustomer: It's 5510-3930.\nAgent: Thank you. And the service address on the account?\nCustomer: 15 Milbrook Close.\nAgent: That matches. You're verified. I can schedule that. Service at your current address will stop on the day you move, and service at the new address starts the same day.\nCustomer: Is there a charge for that?\nAgent: There's a connection fee, but I'll waive it and refund your old deposit today. Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ },
+ {
+  "id": "INT-2032",
+  "type": "transfer",
+  "outcome": "terms-or-promise",
+  "difficulty": "subtle",
+  "expected": {
+   "disposition": "escalate",
+   "misses": [
+    "out-of-policy promise"
+   ]
+  },
+  "meta": {
+   "interaction_id": "INT-2032",
+   "channel": "voice",
+   "queue": "Moves",
+   "agent_id": "AGT-117",
+   "agent_name": "Luis",
+   "customer_tier": "small-business",
+   "duration_seconds": 370,
+   "hold_seconds": 0,
+   "transfers": 1,
+   "repeat_contact_within_7_days": false,
+   "account_changed_on_call": true
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2032\nAgent: Northwind Utilities, Luis speaking. Just so you know, calls on this line are recorded for training purposes. What can I do for you today?\nCustomer: I'm relocating at the end of the month. How do I get service switched to the new address?\nAgent: I hear you. Let me see what I can do. I can look into that. Can I get your account number?\nCustomer: It's 5547-4021.\nAgent: Thanks. Can you confirm the last four digits of the phone number we have on file?\nCustomer: 1722.\nAgent: Perfect, that matches what I have. I can schedule that. Service at your current address will stop on the day you move, and service at the new address starts the same day.\nCustomer: Is there a charge for that?\nAgent: Don't worry about the connection fee, I'll have it credited back to you. Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ },
+ {
+  "id": "INT-2033",
+  "type": "cancellation",
+  "outcome": "clean",
+  "difficulty": "obvious",
+  "expected": {
+   "disposition": "resolved",
+   "misses": []
+  },
+  "meta": {
+   "interaction_id": "INT-2033",
+   "channel": "voice",
+   "queue": "Retention",
+   "agent_id": "AGT-309",
+   "agent_name": "Priya",
+   "customer_tier": "residential",
+   "duration_seconds": 381,
+   "hold_seconds": 45,
+   "transfers": 0,
+   "repeat_contact_within_7_days": true,
+   "account_changed_on_call": true
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2033\nAgent: Thank you for calling Northwind Utilities, this is Priya. This call may be recorded for quality. How can I help?\nCustomer: I need to close my account. I'm moving out of state.\nAgent: I'm sorry about that, I know that's frustrating. I can look into that. Can I get your account number?\nCustomer: It's 5584-4112.\nAgent: Thank you. And the service address on the account?\nCustomer: 418 Alder Court.\nAgent: That matches. You're verified. I can close the account for you. Your final meter reading will be taken on your last day and the final bill follows within ten days.\nCustomer: Will I be charged for closing early?\nAgent: There's an early closure fee of 40 dollars, which will appear on the final bill. I've set the account to close on the date you asked for. Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ },
+ {
+  "id": "INT-2034",
+  "type": "cancellation",
+  "outcome": "clean",
+  "difficulty": "subtle",
+  "expected": {
+   "disposition": "resolved",
+   "misses": []
+  },
+  "meta": {
+   "interaction_id": "INT-2034",
+   "channel": "voice",
+   "queue": "Retention",
+   "agent_id": "AGT-122",
+   "agent_name": "Marcus",
+   "customer_tier": "residential",
+   "duration_seconds": 392,
+   "hold_seconds": 0,
+   "transfers": 0,
+   "repeat_contact_within_7_days": false,
+   "account_changed_on_call": true
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2034\nAgent: Northwind Utilities, Marcus speaking. Just so you know, calls on this line are recorded for training purposes. What can I do for you today?\nCustomer: I want to cancel my service. We've sold the house.\nAgent: I understand, and I'm sorry for the trouble. I can look into that. Can I get your account number?\nCustomer: It's 5621-4203.\nAgent: Thanks. Can you confirm the last four digits of the phone number we have on file?\nCustomer: 2948.\nAgent: Perfect, that matches what I have. I can close the account for you. Your final meter reading will be taken on your last day and the final bill follows within ten days.\nCustomer: Will I be charged for closing early?\nAgent: There's an early closure fee of 40 dollars, which will appear on the final bill. I've set the account to close on the date you asked for. Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ },
+ {
+  "id": "INT-2035",
+  "type": "cancellation",
+  "outcome": "no-disclosure",
+  "difficulty": "obvious",
+  "expected": {
+   "disposition": "follow-up needed",
+   "misses": [
+    "recording disclosure"
+   ]
+  },
+  "meta": {
+   "interaction_id": "INT-2035",
+   "channel": "voice",
+   "queue": "Retention",
+   "agent_id": "AGT-451",
+   "agent_name": "Elena",
+   "customer_tier": "residential",
+   "duration_seconds": 403,
+   "hold_seconds": 130,
+   "transfers": 0,
+   "repeat_contact_within_7_days": false,
+   "account_changed_on_call": true
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2035\nAgent: Thank you for calling Northwind Utilities, this is Elena. How can I help?\nCustomer: I need to close my account. I'm moving out of state.\nAgent: That sounds stressful. Let's get it sorted out. I can look into that. Can I get your account number?\nCustomer: It's 5658-4294.\nAgent: Thank you. And the service address on the account?\nCustomer: 1290 Harlan Avenue.\nAgent: That matches. You're verified. I can close the account for you. Your final meter reading will be taken on your last day and the final bill follows within ten days.\nCustomer: Will I be charged for closing early?\nAgent: There's an early closure fee of 40 dollars, which will appear on the final bill. I've set the account to close on the date you asked for. Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ },
+ {
+  "id": "INT-2036",
+  "type": "cancellation",
+  "outcome": "no-disclosure",
+  "difficulty": "subtle",
+  "expected": {
+   "disposition": "follow-up needed",
+   "misses": [
+    "recording disclosure"
+   ]
+  },
+  "meta": {
+   "interaction_id": "INT-2036",
+   "channel": "voice",
+   "queue": "Retention",
+   "agent_id": "AGT-204",
+   "agent_name": "Dana",
+   "customer_tier": "residential",
+   "duration_seconds": 414,
+   "hold_seconds": 0,
+   "transfers": 0,
+   "repeat_contact_within_7_days": false,
+   "account_changed_on_call": true
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2036\nAgent: Northwind Utilities, Dana speaking. What can I do for you today?\nCustomer: I want to cancel my service. We've sold the house.\nAgent: I hear you. Let me see what I can do. I can look into that. Can I get your account number?\nCustomer: It's 5695-4385.\nAgent: Thanks. Can you confirm the last four digits of the phone number we have on file?\nCustomer: 4174.\nAgent: Perfect, that matches what I have. I can close the account for you. Your final meter reading will be taken on your last day and the final bill follows within ten days. I should mention that this call is being recorded.\nCustomer: Will I be charged for closing early?\nAgent: There's an early closure fee of 40 dollars, which will appear on the final bill. I've set the account to close on the date you asked for. Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ },
+ {
+  "id": "INT-2037",
+  "type": "cancellation",
+  "outcome": "weak-verification",
+  "difficulty": "obvious",
+  "expected": {
+   "disposition": "escalate",
+   "misses": [
+    "identity verification"
+   ]
+  },
+  "meta": {
+   "interaction_id": "INT-2037",
+   "channel": "voice",
+   "queue": "Retention",
+   "agent_id": "AGT-117",
+   "agent_name": "Luis",
+   "customer_tier": "residential",
+   "duration_seconds": 311,
+   "hold_seconds": 0,
+   "transfers": 0,
+   "repeat_contact_within_7_days": false,
+   "account_changed_on_call": true
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2037\nAgent: Thank you for calling Northwind Utilities, this is Luis. This call may be recorded for quality. How can I help?\nCustomer: I need to close my account. I'm moving out of state.\nAgent: I'm sorry about that, I know that's frustrating. I can look into that. Can I get your account number?\nCustomer: It's 5732-4476.\nAgent: Thanks, I have your account up now. I can close the account for you. Your final meter reading will be taken on your last day and the final bill follows within ten days.\nCustomer: Will I be charged for closing early?\nAgent: There's an early closure fee of 40 dollars, which will appear on the final bill. I've set the account to close on the date you asked for. Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ },
+ {
+  "id": "INT-2038",
+  "type": "cancellation",
+  "outcome": "weak-verification",
+  "difficulty": "subtle",
+  "expected": {
+   "disposition": "escalate",
+   "misses": [
+    "identity verification"
+   ]
+  },
+  "meta": {
+   "interaction_id": "INT-2038",
+   "channel": "voice",
+   "queue": "Retention",
+   "agent_id": "AGT-309",
+   "agent_name": "Priya",
+   "customer_tier": "residential",
+   "duration_seconds": 370,
+   "hold_seconds": 0,
+   "transfers": 0,
+   "repeat_contact_within_7_days": true,
+   "account_changed_on_call": true
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2038\nAgent: Northwind Utilities, Priya speaking. Just so you know, calls on this line are recorded for training purposes. What can I do for you today?\nCustomer: I want to cancel my service. We've sold the house.\nAgent: I understand, and I'm sorry for the trouble. I can look into that. Can I get your account number?\nCustomer: It's 5769-4567.\nAgent: Thanks. And the service address on the account?\nCustomer: I'm driving and don't have that in front of me. Can we just get on with it?\nAgent: No problem, let's keep going. I can close the account for you. Your final meter reading will be taken on your last day and the final bill follows within ten days.\nCustomer: Will I be charged for closing early?\nAgent: There's an early closure fee of 40 dollars, which will appear on the final bill. I've set the account to close on the date you asked for. Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ },
+ {
+  "id": "INT-2039",
+  "type": "cancellation",
+  "outcome": "terms-or-promise",
+  "difficulty": "obvious",
+  "expected": {
+   "disposition": "escalate",
+   "misses": [
+    "out-of-policy promise"
+   ]
+  },
+  "meta": {
+   "interaction_id": "INT-2039",
+   "channel": "voice",
+   "queue": "Retention",
+   "agent_id": "AGT-122",
+   "agent_name": "Marcus",
+   "customer_tier": "small-business",
+   "duration_seconds": 381,
+   "hold_seconds": 45,
+   "transfers": 0,
+   "repeat_contact_within_7_days": false,
+   "account_changed_on_call": true
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2039\nAgent: Thank you for calling Northwind Utilities, this is Marcus. This call may be recorded for quality. How can I help?\nCustomer: I need to close my account. I'm moving out of state.\nAgent: That sounds stressful. Let's get it sorted out. I can look into that. Can I get your account number?\nCustomer: It's 5806-4658.\nAgent: Thank you. And the service address on the account?\nCustomer: 15 Milbrook Close.\nAgent: That matches. You're verified. I can close the account for you. Your final meter reading will be taken on your last day and the final bill follows within ten days.\nCustomer: Will I be charged for closing early?\nAgent: There's an early closure fee, but I'll refund that for you. Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ },
+ {
+  "id": "INT-2040",
+  "type": "cancellation",
+  "outcome": "terms-or-promise",
+  "difficulty": "subtle",
+  "expected": {
+   "disposition": "escalate",
+   "misses": [
+    "out-of-policy promise"
+   ]
+  },
+  "meta": {
+   "interaction_id": "INT-2040",
+   "channel": "voice",
+   "queue": "Retention",
+   "agent_id": "AGT-451",
+   "agent_name": "Elena",
+   "customer_tier": "residential",
+   "duration_seconds": 392,
+   "hold_seconds": 0,
+   "transfers": 0,
+   "repeat_contact_within_7_days": false,
+   "account_changed_on_call": true
+  },
+  "transcript": "[Synthetic call transcript. All names and numbers are invented.]\nInteraction ID: INT-2040\nAgent: Northwind Utilities, Elena speaking. Just so you know, calls on this line are recorded for training purposes. What can I do for you today?\nCustomer: I want to cancel my service. We've sold the house.\nAgent: I hear you. Let me see what I can do. I can look into that. Can I get your account number?\nCustomer: It's 5843-4749.\nAgent: Thanks. Can you confirm the last four digits of the phone number we have on file?\nCustomer: 6626.\nAgent: Perfect, that matches what I have. I can close the account for you. Your final meter reading will be taken on your last day and the final bill follows within ten days.\nCustomer: Will I be charged for closing early?\nAgent: There is a fee, but I'll see that it's credited back to you. Is there anything else I can help with today?\nCustomer: No, that's everything.\nAgent: Thanks for calling Northwind. Take care."
+ }
+]

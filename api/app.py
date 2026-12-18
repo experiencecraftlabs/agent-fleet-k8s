@@ -11,8 +11,10 @@ import asyncio
 import hmac
 import json
 import os
+import re
 import time
 import uuid
+from pathlib import Path
 from typing import Any, AsyncIterator
 
 import redis.asyncio as aioredis
@@ -187,6 +189,85 @@ async def approve(approval_id: str, r: Any = Depends(get_redis)) -> dict[str, An
 @app.post("/api/approvals/{approval_id}/reject", dependencies=[Depends(require_key)])
 async def reject(approval_id: str, r: Any = Depends(get_redis)) -> dict[str, Any]:
     return await decide(r, approval_id, "rejected")
+
+
+DISPOSITION = re.compile(r"DISPOSITION\W+(resolved|follow-up needed|escalate)", re.IGNORECASE)
+
+
+def load_dataset() -> list[dict[str, Any]]:
+    path = os.environ.get("DATASET_FILE", "")
+    if not path or not Path(path).exists():
+        return []
+    return json.loads(Path(path).read_text())
+
+
+class QueueSetIn(BaseModel):
+    rounds: int = Field(default=1, ge=1, le=10)
+
+
+@app.get("/api/dataset", dependencies=[Depends(require_key)])
+async def dataset_info() -> dict[str, Any]:
+    calls = load_dataset()
+    expected: dict[str, int] = {}
+    for c in calls:
+        d = c["expected"]["disposition"]
+        expected[d] = expected.get(d, 0) + 1
+    return {"calls": len(calls), "expected": expected}
+
+
+@app.post("/api/dataset/queue", status_code=202, dependencies=[Depends(require_key)])
+async def queue_dataset(body: QueueSetIn, r: Any = Depends(get_redis)) -> dict[str, Any]:
+    """Queues every call in the evaluation set, `rounds` times over."""
+    calls = load_dataset()
+    if not calls:
+        raise HTTPException(status_code=404, detail="No evaluation set is mounted.")
+    run = uuid.uuid4().hex[:6]
+    queued = 0
+    for n in range(body.rounds):
+        for c in calls:
+            task_id = f"set-{run}-{n + 1}-{c['id']}"
+            await r.hset(
+                f"fleet:task:{task_id}",
+                mapping={
+                    "status": "queued", "input": c["transcript"], "submitted_at": f"{time.time():.3f}",
+                    "interaction_id": c["id"], "expected_disposition": c["expected"]["disposition"],
+                    "difficulty": c["difficulty"], "run": run,
+                },
+            )
+            await r.xadd(TASKS, {"task_id": task_id, "input": c["transcript"]})
+            queued += 1
+    await emit(r, "dataset.queued", run=run, tasks=queued)
+    return {"run": run, "queued": queued}
+
+
+@app.get("/api/dataset/score", dependencies=[Depends(require_key)])
+async def dataset_score(run: str = "", r: Any = Depends(get_redis)) -> dict[str, Any]:
+    """Compares each finished review's disposition with the answer key."""
+    tasks = [t for t in await scan_hashes(r, "fleet:task:*", "fleet:task:", "task_id") if t.get("expected_disposition")]
+    if run:
+        tasks = [t for t in tasks if t.get("run") == run]
+    done = [t for t in tasks if t.get("status") == "completed"]
+    wrong = []
+    by_difficulty: dict[str, dict[str, int]] = {}
+    for t in done:
+        found = DISPOSITION.search(t.get("output") or "")
+        got = found.group(1).lower() if found else "no disposition given"
+        bucket = by_difficulty.setdefault(t.get("difficulty", "unknown"), {"correct": 0, "total": 0})
+        bucket["total"] += 1
+        if got == t["expected_disposition"]:
+            bucket["correct"] += 1
+        else:
+            wrong.append({"task_id": t["task_id"], "interaction_id": t.get("interaction_id", ""),
+                          "expected": t["expected_disposition"], "got": got, "difficulty": t.get("difficulty", "")})
+    wrong.sort(key=lambda w: w["interaction_id"])
+    return {
+        "total": len(tasks),
+        "scored": len(done),
+        "correct": len(done) - len(wrong),
+        "unfinished": len(tasks) - len(done),
+        "by_difficulty": by_difficulty,
+        "wrong": wrong,
+    }
 
 
 async def event_stream(r: Any, replay: int = 50, block_ms: int = 15000) -> AsyncIterator[str]:

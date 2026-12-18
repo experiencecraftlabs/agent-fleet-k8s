@@ -30,6 +30,8 @@ spec:
       labels:
         app.kubernetes.io/name: api
         app.kubernetes.io/instance: {{ .Release.Name }}
+      annotations:
+        checksum/dataset: {{ .Files.Get "files/calls.json" | sha256sum }}
     spec:
       automountServiceAccountToken: false
       securityContext:
@@ -48,6 +50,8 @@ spec:
           env:
             - name: REDIS_URL
               value: redis://{{ .Release.Name }}-redis:6379/0
+            - name: DATASET_FILE
+              value: /etc/fleet/calls.json
             - name: CONTROL_API_KEY
               valueFrom:
                 secretKeyRef:
@@ -74,6 +78,12 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            - name: dataset
+              mountPath: /etc/fleet
+              readOnly: true
       volumes:
         - name: tmp
           emptyDir: {}
+        - name: dataset
+          configMap:
+            name: {{ .Release.Name }}-dataset
