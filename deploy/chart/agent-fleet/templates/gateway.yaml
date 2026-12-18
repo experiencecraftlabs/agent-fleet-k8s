@@ -16,6 +16,12 @@ data:
           mock_response: {{ .mock | quote }}
           {{- end }}
     {{- end }}
+    {{- range .Values.catalog }}
+      - model_name: {{ .id }}
+        litellm_params:
+          model: {{ .route }}
+          api_key: os.environ/OPENROUTER_API_KEY
+    {{- end }}
     litellm_settings:
       drop_params: true
     general_settings:
@@ -54,7 +60,7 @@ spec:
         app.kubernetes.io/name: gateway
         app.kubernetes.io/instance: {{ .Release.Name }}
       annotations:
-        checksum/config: {{ toYaml .Values.gateway.models | sha256sum }}
+        checksum/config: {{ printf "%s%s" (toYaml .Values.gateway.models) (toYaml .Values.catalog) | sha256sum }}
     spec:
       initContainers:
         - name: wait-for-postgres

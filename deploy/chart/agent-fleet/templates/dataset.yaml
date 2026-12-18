@@ -9,3 +9,9 @@ metadata:
 data:
   calls.json: |
     {{- .Files.Get "files/calls.json" | nindent 4 }}
+  {{- $entries := list (dict "id" "agent-default" "name" "Set in .env" "route" (index .Values.gateway.models 0).route) }}
+  {{- range .Values.catalog }}
+  {{- $entries = append $entries (dict "id" .id "name" .name "route" .route "input_per_m" .inputPerM "output_per_m" .outputPerM "plus" .plus "minus" .minus) }}
+  {{- end }}
+  catalog.json: |
+    {{- toJson $entries | nindent 4 }}

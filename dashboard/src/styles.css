@@ -570,3 +570,50 @@ select {
 button.generate {
   align-self: end;
 }
+
+.title {
+  display: grid;
+  gap: 0.4rem;
+  justify-items: start;
+}
+
+button.small {
+  font-size: 0.8125rem;
+  padding: 0.2rem 0.6rem;
+  border-width: 1px;
+}
+
+.model {
+  grid-template-columns: minmax(14rem, 18rem) minmax(0, 1fr);
+  align-items: start;
+  gap: 1.5rem;
+}
+
+.model-select select {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.model-facts {
+  display: grid;
+  grid-template-columns: minmax(11rem, 1fr) minmax(0, 2fr) minmax(0, 2fr);
+  gap: 1.25rem;
+  margin: 0;
+}
+
+.model-facts dt {
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.model-facts dd {
+  margin: 0;
+  font-size: 0.9375rem;
+}
+
+@media (max-width: 60rem) {
+  .model,
+  .model-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

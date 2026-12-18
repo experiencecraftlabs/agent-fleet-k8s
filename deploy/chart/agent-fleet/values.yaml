@@ -53,7 +53,6 @@ agents:
     # number of keys (20 by default): $2.
     maxBudgetUsd: 0.10
     rpmLimit: 30
-    models: ["agent-default"]
     # Per-agent ceilings, keyed by pod name. Example, for showing an agent
     # run out of budget while its peers keep working:
     #   agent-3: {maxBudgetUsd: 0.001}
@@ -119,6 +118,47 @@ keyRegistration:
 
 # Default-deny networking with one policy per allowed path. Needs a CNI that
 # enforces NetworkPolicy (k3s and DigitalOcean Kubernetes both do).
+# The models offered in the dashboard's picker. Each becomes a gateway alias
+# that every agent key may use. Prices are OpenRouter list prices in dollars
+# per million tokens, checked 18 Dec 2026; they vary by provider and drift, so
+# the dashboard's cost figures are estimates. The gateway holds actual spend.
+catalog:
+  - id: free
+    name: OpenRouter free router
+    route: openrouter/openrouter/free
+    inputPerM: 0
+    outputPerM: 0
+    plus: Costs nothing.
+    minus: A different model on every call, capped per account, tool calling not guaranteed.
+  - id: gpt-oss-20b
+    name: gpt-oss-20b
+    route: openrouter/openai/gpt-oss-20b
+    inputPerM: 0.03
+    outputPerM: 0.14
+    plus: The cheapest model here with tool calling. Open weights.
+    minus: Some providers return malformed tool calls, which the agent repairs. Weakest on subtle calls.
+  - id: gpt-oss-120b
+    name: gpt-oss-120b (exacto)
+    route: openrouter/openai/gpt-oss-120b:exacto
+    inputPerM: 0.10
+    outputPerM: 0.36
+    plus: Open weights, routed to the providers with the most accurate tool calling.
+    minus: Not yet measured on the sample set. Price varies a lot by provider.
+  - id: gemini-3.1-flash-lite
+    name: Gemini 3.1 Flash Lite
+    route: openrouter/google/gemini-3.1-flash-lite
+    inputPerM: 0.25
+    outputPerM: 1.50
+    plus: Fast, with a very large context window.
+    minus: Not yet measured on the sample set.
+  - id: haiku-4.5
+    name: Claude Haiku 4.5
+    route: openrouter/anthropic/claude-haiku-4.5
+    inputPerM: 1.00
+    outputPerM: 5.00
+    plus: Strong tool use and instruction following.
+    minus: About thirty times the price of the smallest model here.
+
 networkPolicy:
   enabled: true
 

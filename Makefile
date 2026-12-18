@@ -84,6 +84,7 @@ lint:
 	helm template $(RELEASE) $(CHART) -n $(NS) -f $(CHART)/values-local.yaml \
 	  --set-string 'gateway.models[0].alias=agent-default' --set-string 'gateway.models[0].route=openrouter/vendor/model:free' \
 	  | grep -A3 'model_name: agent-default' | grep -q 'model: openrouter/vendor/model:free'
+	helm template $(RELEASE) $(CHART) -n $(NS) | grep -q 'model_name: haiku-4.5'
 
 local-up: check-tools
 	@k3d cluster list $(CLUSTER) >/dev/null 2>&1 || k3d cluster create --config deploy/local/k3d.yaml

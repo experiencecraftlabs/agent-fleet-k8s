@@ -31,7 +31,7 @@ spec:
         app.kubernetes.io/name: api
         app.kubernetes.io/instance: {{ .Release.Name }}
       annotations:
-        checksum/dataset: {{ .Files.Get "files/calls.json" | sha256sum }}
+        checksum/dataset: {{ printf "%s%s%s" (.Files.Get "files/calls.json") (toYaml .Values.catalog) (toYaml .Values.gateway.models) | sha256sum }}
     spec:
       automountServiceAccountToken: false
       {{- with .Values.imagePullSecrets }}
@@ -56,6 +56,10 @@ spec:
               value: redis://{{ .Release.Name }}-redis:6379/0
             - name: DATASET_FILE
               value: /etc/fleet/calls.json
+            - name: CATALOG_FILE
+              value: /etc/fleet/catalog.json
+            - name: DEFAULT_MODEL
+              value: {{ (index .Values.gateway.models 0).alias }}
             - name: CONTROL_API_KEY
               valueFrom:
                 secretKeyRef:

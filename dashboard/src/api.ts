@@ -14,6 +14,31 @@ export type Task = {
   tool_calls?: string;
   tools_available?: string;
   submitted_at?: string;
+  model?: string;
+  model_name?: string;
+  cost_usd?: number | null;
+};
+
+export type ModelInfo = {
+  id: string;
+  name: string;
+  route: string;
+  input_per_m: number | null;
+  output_per_m: number | null;
+  plus: string;
+  minus: string;
+  configured: boolean;
+};
+
+export type AgentStat = {
+  agent: string;
+  reviews: number;
+  failed: number;
+  tokens: number;
+  cost_usd: number;
+  avg_seconds: number;
+  avg_tokens: number;
+  avg_tool_calls: number;
 };
 
 export type FleetEvent = {
@@ -46,6 +71,7 @@ export type Approval = {
 export type Summary = {
   tasks: Record<string, number>;
   tokens: number;
+  cost_usd: number;
   queue: { waiting: number; in_flight: number };
   approvals_pending: number;
 };
@@ -57,8 +83,13 @@ export type Score = {
   unfinished: number;
   failed: number;
   failure_reasons: Record<string, number>;
+  run?: string;
+  started?: number;
+  model_name: string;
+  cost_usd: number;
+  avg_seconds: number;
   by_difficulty: Record<string, { correct: number; total: number }>;
-  wrong: { task_id: string; interaction_id: string; expected: string; got: string; difficulty: string }[];
+  wrong?: { task_id: string; interaction_id: string; expected: string; got: string; difficulty: string }[];
 };
 
 export class Unauthorized extends Error {}
@@ -88,6 +119,11 @@ export function makeClient(key: string) {
         method: "POST",
         body: JSON.stringify({ type, outcome }),
       }),
+    models: () => call<{ current: string; models: ModelInfo[] }>("/api/models"),
+    chooseModel: (id: string) => call<{ current: string }>("/api/models/current", { method: "POST", body: JSON.stringify({ id }) }),
+    agentStats: () => call<AgentStat[]>("/api/agents/stats"),
+    runs: () => call<Score[]>("/api/dataset/runs"),
+    reset: () => call<{ removed: number }>("/api/reset", { method: "POST" }),
     dataset: () => call<{ calls: number }>("/api/dataset"),
     score: () => call<Score>("/api/dataset/score"),
     queueSet: () => call<{ run: string; queued: number }>("/api/dataset/queue", { method: "POST", body: JSON.stringify({ rounds: 1 }) }),

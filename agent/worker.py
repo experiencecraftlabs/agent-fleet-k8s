@@ -146,11 +146,11 @@ class Worker:
     def __init__(self, settings: Settings, redis_client: Any = None, openai_client: Any = None):
         self.s = settings
         self.r = redis_client or aioredis.from_url(settings.redis_url, decode_responses=True)
-        client = openai_client or openai.AsyncOpenAI(
+        self.client = openai_client or openai.AsyncOpenAI(
             base_url=settings.gateway_url, api_key=settings.gateway_key, max_retries=1
         )
         set_tracing_disabled(True)
-        self.model = TolerantModel(model=settings.profile["model"], openai_client=client)
+        self.last_model = settings.profile["model"]
         self.state = "idle"
         self.current_task = ""
         self.stopping = asyncio.Event()
@@ -177,7 +177,7 @@ class Worker:
             mapping={
                 "state": self.state,
                 "task_id": self.current_task,
-                "model": self.s.profile["model"],
+                "model": self.last_model,
                 "ts": f"{time.time():.3f}",
             },
         )
@@ -211,7 +211,7 @@ class Worker:
             return fresh[0][1][0]
         return None
 
-    async def execute(self, task_id: str, text: str) -> tuple[Any, dict[str, int]]:
+    async def execute(self, task_id: str, text: str, model_alias: str) -> tuple[Any, dict[str, int]]:
         """Run one task. Tools are connected per task, so a restarted tool
         service never leaves this agent holding a dead session."""
         counts = {"tools_available": 0, "tool_calls": 0, "repaired_tool_names": 0}
@@ -219,9 +219,12 @@ class Worker:
         hooks = ToolEvents(self, task_id, counts)
         max_turns = int(self.s.profile["max_turns"])
         allowed = self.s.profile.get("tools")
+        # The gateway alias to call. A task may name its own; the agent never
+        # sees a provider model ID, only an alias its key is allowed to use.
+        model = TolerantModel(model=model_alias, openai_client=self.client)
 
         if not self.s.tools_url or allowed == []:
-            agent = Agent(name=self.s.name, instructions=self.s.profile["instructions"], model=self.model)
+            agent = Agent(name=self.s.name, instructions=self.s.profile["instructions"], model=model)
             return await Runner.run(agent, text, max_turns=max_turns, hooks=hooks), counts
 
         tools = MCPServerStreamableHttp(
@@ -241,7 +244,7 @@ class Worker:
             raise ToolsUnavailable(str(exc) or type(exc).__name__) from exc
         try:
             agent = Agent(
-                name=self.s.name, instructions=self.s.profile["instructions"], model=self.model, mcp_servers=[tools]
+                name=self.s.name, instructions=self.s.profile["instructions"], model=model, mcp_servers=[tools]
             )
             offered = await tools.list_tools()
             counts["tools_available"] = len([t for t in offered if not allowed or t.name in allowed])
@@ -266,14 +269,18 @@ class Worker:
             await self.r.xack(TASKS, GROUP, msg_id)
             return
 
+        model_alias = fields.get("model") or self.s.profile["model"]
+        self.last_model = model_alias
         await self.set_state("working", task_id)
         started = time.time()
-        await self.r.hset(task_key, mapping={"status": "running", "agent": self.s.name, "attempt": attempt})
+        await self.r.hset(
+            task_key, mapping={"status": "running", "agent": self.s.name, "attempt": attempt, "model": model_alias}
+        )
         await self.emit("task.started", task_id, attempt=attempt)
 
         try:
             result, counts = await asyncio.wait_for(
-                self.execute(task_id, fields.get("input", "")),
+                self.execute(task_id, fields.get("input", ""), model_alias),
                 timeout=float(self.s.profile["task_timeout_seconds"]),
             )
         except Exception as exc:

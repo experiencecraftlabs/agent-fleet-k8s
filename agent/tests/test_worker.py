@@ -148,3 +148,19 @@ def test_profile_overrides_apply_per_agent(tmp_path):
     assert load_profile("agent-0", str(f))["max_turns"] == 4
     three = load_profile("agent-3", str(f))
     assert three["max_turns"] == 2 and three["instructions"] == "base" and three["model"] == "agent-default"
+
+
+async def test_a_task_can_name_its_own_model(r):
+    seen = {}
+
+    def ok(request: httpx.Request) -> httpx.Response:
+        seen["model"] = json.loads(request.content)["model"]
+        return httpx.Response(200, json=completion("ok"))
+
+    w = make_worker("agent-0", r, ok)
+    await w.setup()
+    await r.xadd(TASKS, {"task_id": "t7", "input": "transcript", "model": "haiku-4.5"})
+    await w.run_once()
+    assert seen["model"] == "haiku-4.5"
+    assert (await r.hgetall("fleet:task:t7"))["model"] == "haiku-4.5"
+    assert (await r.hgetall("fleet:agent:agent-0"))["model"] == "haiku-4.5"

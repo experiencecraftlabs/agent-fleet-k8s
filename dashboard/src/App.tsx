@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Agent,
+  AgentStat,
   Approval,
   Client,
   FleetEvent,
+  ModelInfo,
   Score,
   Summary,
   Task,
@@ -49,6 +51,15 @@ function clock(ts: number | string | undefined): string {
   return new Date(n * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 }
 
+/** Estimated dollars. Small amounts keep enough digits to be compared. */
+function money(v: number | null | undefined): string {
+  if (v === null || v === undefined) return "n/a";
+  if (v === 0) return "$0";
+  if (v >= 1) return `$${v.toFixed(2)}`;
+  if (v >= 0.01) return `$${v.toFixed(3)}`;
+  return `$${v.toFixed(5)}`;
+}
+
 function describe(e: FleetEvent): string {
   const d = e.data as Record<string, string | number | undefined>;
   switch (e.type) {
@@ -78,6 +89,12 @@ function describe(e: FleetEvent): string {
       return `Approved ${d.interaction_id}`;
     case "approval.rejected":
       return `Rejected ${d.interaction_id}`;
+    case "model.changed":
+      return `Model switched to ${d.model}`;
+    case "results.cleared":
+      return "All results cleared";
+    case "dataset.queued":
+      return `Queued ${d.tasks} sample calls`;
     default:
       return e.type;
   }
@@ -242,9 +259,10 @@ function Tasks({ tasks, selected, onSelect }: { tasks: Task[]; selected: string;
               <th>Task</th>
               <th>Status</th>
               <th>Agent</th>
-              <th className="num">Tool calls</th>
+              <th>Model</th>
               <th className="num">Tokens</th>
               <th className="num">Seconds</th>
+              <th className="num">Est. cost</th>
             </tr>
           </thead>
           <tbody>
@@ -259,9 +277,10 @@ function Tasks({ tasks, selected, onSelect }: { tasks: Task[]; selected: string;
                   <span className={`status status-${t.status}`}>{t.status}</span>
                 </td>
                 <td>{t.agent || ""}</td>
-                <td className="num">{t.tool_calls ?? ""}</td>
-                <td className="num">{t.tokens_in ? Number(t.tokens_in) + Number(t.tokens_out ?? 0) : ""}</td>
+                <td>{t.model_name || ""}</td>
+                <td className="num">{t.tokens_in ? (Number(t.tokens_in) + Number(t.tokens_out ?? 0)).toLocaleString() : ""}</td>
                 <td className="num">{t.seconds ?? ""}</td>
+                <td className="num">{t.tokens_in ? money(t.cost_usd) : ""}</td>
               </tr>
             ))}
           </tbody>
@@ -439,7 +458,10 @@ function Detail({
               </>
             )}
             <p className="footnote">
-              {detail.tool_calls ?? 0} tool calls, {Number(detail.tokens_in ?? 0) + Number(detail.tokens_out ?? 0)} tokens, {detail.seconds ?? "?"} seconds
+              {detail.model_name ? `${detail.model_name}: ` : ""}
+              {detail.tool_calls ?? 0} tool calls, {(Number(detail.tokens_in ?? 0) + Number(detail.tokens_out ?? 0)).toLocaleString()} tokens (
+              {Number(detail.tokens_in ?? 0).toLocaleString()} in, {Number(detail.tokens_out ?? 0).toLocaleString()} out), estimated{" "}
+              {money(detail.cost_usd)}, {detail.seconds ?? "?"} seconds
               {detail.agent ? `, by ${detail.agent}` : ""}
               {Number((detail as Record<string, unknown>).repaired_tool_names ?? 0) > 0 ? ", malformed tool call repaired" : ""}
             </p>
@@ -506,11 +528,15 @@ function Approvals({ approvals, client, refresh }: { approvals: Approval[]; clie
   );
 }
 
-function Accuracy({ score, onSelect }: { score: Score | null; onSelect: (id: string) => void }) {
+function Accuracy({ score, runs, onSelect }: { score: Score | null; runs: Score[]; onSelect: (id: string) => void }) {
   if (!score || score.total === 0) return null;
+  const wrong = score.wrong ?? [];
   return (
     <section className="panel">
       <h2>Agreement with the answer key</h2>
+      <p className="empty">
+        Latest run, on {score.model_name || "an unnamed model"}: estimated {money(score.cost_usd)}, {score.avg_seconds} seconds a review.
+      </p>
       {score.scored === 0 ? (
         <p className="empty">Sample calls are queued. Results appear as reviews finish.</p>
       ) : (
@@ -539,11 +565,40 @@ function Accuracy({ score, onSelect }: { score: Score | null; onSelect: (id: str
           ))}
         </ul>
       )}
-      {score.wrong.length > 0 && (
+      {runs.length > 1 && (
+        <>
+          <h3>Runs so far</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>Model</th>
+                <th className="num">Agreed</th>
+                <th className="num">Failed</th>
+                <th className="num">Avg seconds</th>
+                <th className="num">Est. cost</th>
+              </tr>
+            </thead>
+            <tbody>
+              {runs.map((r) => (
+                <tr key={r.run}>
+                  <td>{r.model_name || "unnamed"}</td>
+                  <td className="num">
+                    {r.correct} of {r.scored}
+                  </td>
+                  <td className="num">{r.failed || ""}</td>
+                  <td className="num">{r.avg_seconds}</td>
+                  <td className="num">{money(r.cost_usd)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+      {wrong.length > 0 && (
         <>
           <h3>Where the agents disagreed</h3>
           <ul className="decided">
-            {score.wrong.slice(0, 12).map((w) => (
+            {wrong.slice(0, 12).map((w) => (
               <li key={w.task_id}>
                 <button type="button" className="link" onClick={() => onSelect(w.task_id)}>
                   {w.interaction_id}
@@ -554,6 +609,81 @@ function Accuracy({ score, onSelect }: { score: Score | null; onSelect: (id: str
           </ul>
         </>
       )}
+    </section>
+  );
+}
+
+function ModelPicker({ models, current, onChoose }: { models: ModelInfo[]; current: string; onChoose: (id: string) => void }) {
+  if (models.length === 0) return null;
+  const chosen = models.find((m) => m.id === current);
+  return (
+    <section className="panel model">
+      <label className="model-select">
+        Model for the next reviews
+        <select value={current} onChange={(e) => onChoose(e.target.value)}>
+          {models.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.name}
+              {m.configured ? " (set in .env)" : ""}
+            </option>
+          ))}
+        </select>
+      </label>
+      {chosen && (
+        <dl className="model-facts">
+          <div>
+            <dt>List price per million tokens</dt>
+            <dd>
+              {chosen.input_per_m === null ? "not listed" : `$${chosen.input_per_m} in, $${chosen.output_per_m} out`}
+            </dd>
+          </div>
+          {chosen.plus && (
+            <div>
+              <dt>For</dt>
+              <dd>{chosen.plus}</dd>
+            </div>
+          )}
+          {chosen.minus && (
+            <div>
+              <dt>Against</dt>
+              <dd>{chosen.minus}</dd>
+            </div>
+          )}
+        </dl>
+      )}
+    </section>
+  );
+}
+
+function AgentStats({ stats }: { stats: AgentStat[] }) {
+  if (stats.length === 0) return null;
+  return (
+    <section className="panel">
+      <h2>By agent</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Agent</th>
+            <th className="num">Reviews</th>
+            <th className="num">Failed</th>
+            <th className="num">Avg tokens</th>
+            <th className="num">Avg seconds</th>
+            <th className="num">Est. cost</th>
+          </tr>
+        </thead>
+        <tbody>
+          {stats.map((a) => (
+            <tr key={a.agent}>
+              <td>{a.agent}</td>
+              <td className="num">{a.reviews}</td>
+              <td className="num">{a.failed || ""}</td>
+              <td className="num">{a.avg_tokens.toLocaleString()}</td>
+              <td className="num">{a.avg_seconds}</td>
+              <td className="num">{money(a.cost_usd)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </section>
   );
 }
@@ -588,6 +718,10 @@ function Dashboard({ client, onUnauthorized }: { client: Client; onUnauthorized:
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [score, setScore] = useState<Score | null>(null);
+  const [runs, setRuns] = useState<Score[]>([]);
+  const [stats, setStats] = useState<AgentStat[]>([]);
+  const [models, setModels] = useState<ModelInfo[]>([]);
+  const [model, setModel] = useState("");
   const [setSize, setSetSize] = useState(0);
   const [events, setEvents] = useState<FleetEvent[]>([]);
   const [live, setLive] = useState(false);
@@ -599,14 +733,21 @@ function Dashboard({ client, onUnauthorized }: { client: Client; onUnauthorized:
 
   const refresh = useCallback(async () => {
     try {
-      const [a, t, p, s, sc] = await Promise.all([
+      const [a, t, p, s, sc, rn, st, md] = await Promise.all([
         client.agents(),
         client.tasks(),
         client.approvals(),
         client.summary(),
         client.score(),
+        client.runs(),
+        client.agentStats(),
+        client.models(),
       ]);
       setScore(sc);
+      setRuns(rn);
+      setStats(st);
+      setModels(md.models);
+      setModel(md.current);
       setAgents(a);
       setTasks(t);
       setApprovals(p);
@@ -672,13 +813,40 @@ function Dashboard({ client, onUnauthorized }: { client: Client; onUnauthorized:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  async function chooseModel(id: string) {
+    setModel(id);
+    try {
+      await client.chooseModel(id);
+    } catch {
+      setProblem("The model could not be changed.");
+    }
+    refresh();
+  }
+
+  async function clearAll() {
+    if (!window.confirm("Clear every review, approval and event? Agents and the chosen model are kept.")) return;
+    closeDetail();
+    try {
+      await client.reset();
+      setEvents([]);
+    } catch {
+      setProblem("Results could not be cleared.");
+    }
+    refresh();
+  }
+
   const count = (s: string) => summary?.tasks[s] ?? 0;
   const working = agents.filter((a) => a.state === "working").length;
 
   return (
     <main className="dash">
       <header>
-        <h1>Agent fleet</h1>
+        <div className="title">
+          <h1>Agent fleet</h1>
+          <button type="button" className="quiet small" onClick={clearAll}>
+            Clear all results
+          </button>
+        </div>
         <dl className="tally">
           <div>
             <dt>Agents working</dt>
@@ -706,12 +874,18 @@ function Dashboard({ client, onUnauthorized }: { client: Client; onUnauthorized:
             <dt>Tokens used</dt>
             <dd>{(summary?.tokens ?? 0).toLocaleString()}</dd>
           </div>
+          <div>
+            <dt>Est. cost</dt>
+            <dd>{money(summary?.cost_usd ?? 0)}</dd>
+          </div>
         </dl>
       </header>
 
       {problem && <p className="problem banner">{problem}</p>}
 
       <Seats agents={agents} />
+
+      <ModelPicker models={models} current={model} onChoose={chooseModel} />
 
       {detail && <Detail detail={detail} client={client} refresh={refresh} onClose={closeDetail} />}
 
@@ -721,7 +895,8 @@ function Dashboard({ client, onUnauthorized }: { client: Client; onUnauthorized:
           <Tasks tasks={tasks} selected={selected} onSelect={select} />
         </div>
         <div className="col">
-          <Accuracy score={score} onSelect={select} />
+          <Accuracy score={score} runs={runs} onSelect={select} />
+          <AgentStats stats={stats} />
           <Approvals approvals={approvals} client={client} refresh={refresh} />
           <Feed events={events} live={live} />
         </div>

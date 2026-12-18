@@ -8,6 +8,10 @@ metadata:
   labels:
     {{- include "fleet.labels" . | nindent 4 }}
 data:
+  {{- /* Every alias the gateway serves: the hand-configured ones and the catalog. */}}
+  {{- $aliases := list }}
+  {{- range .Values.gateway.models }}{{ $aliases = append $aliases .alias }}{{ end }}
+  {{- range .Values.catalog }}{{ $aliases = append $aliases .id }}{{ end }}
   register.sh: |
     set -eu
     GW="http://{{ .Release.Name }}-gateway:4000"
@@ -26,7 +30,7 @@ data:
     }
     for f in /keys/agent-*; do
       name="$(basename "$f")"; key="$(cat "$f")"
-      LIMITS="\"models\":{{ toJson .Values.agents.key.models | replace "\"" "\\\"" }},\"max_budget\":$(budget_for "$name"),\"rpm_limit\":{{ .Values.agents.key.rpmLimit }}"
+      LIMITS="\"models\":{{ toJson $aliases | replace "\"" "\\\"" }},\"max_budget\":$(budget_for "$name"),\"rpm_limit\":{{ .Values.agents.key.rpmLimit }}"
       body="{\"key\":\"$key\",\"key_alias\":\"$name\",\"metadata\":{\"agent\":\"$name\"},$LIMITS}"
       code="$(curl -s -o /tmp/out -w '%{http_code}' -X POST "$GW/key/generate" \
         -H "Authorization: Bearer $LITELLM_MASTER_KEY" -H 'Content-Type: application/json' -d "$body")"
