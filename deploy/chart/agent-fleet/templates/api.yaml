@@ -58,6 +58,12 @@ spec:
               value: /etc/fleet/calls.json
             - name: FLEET_ENVIRONMENT
               value: {{ .Values.environment | quote }}
+            {{- if .Values.agents.autoscaling.enabled }}
+            - name: FLEET_MIN_AGENTS
+              value: {{ .Values.agents.autoscaling.minReplicas | quote }}
+            - name: FLEET_MAX_AGENTS
+              value: {{ .Values.agents.autoscaling.maxReplicas | quote }}
+            {{- end }}
             - name: CATALOG_FILE
               value: /etc/fleet/catalog.json
             - name: DEFAULT_MODEL

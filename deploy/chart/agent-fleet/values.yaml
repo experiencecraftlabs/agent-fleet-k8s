@@ -48,6 +48,18 @@ agents:
   image: agent-fleet/agent:dev
   imagePullPolicy: IfNotPresent
   replicas: 10
+  # Grows and shrinks the fleet with the queue. Needs KEDA in the cluster
+  # (`make deploy` installs it). When enabled, `replicas` above is ignored.
+  autoscaling:
+    enabled: false
+    minReplicas: 3
+    maxReplicas: 10
+    # One more agent for every this-many calls waiting in the queue.
+    waitingCallsPerAgent: 4
+    # How long the queue must stay quiet before agents are removed.
+    scaleDownAfterSeconds: 60
+    # Namespace KEDA runs in; its operator is allowed to read the queue.
+    kedaNamespace: keda
   # How long a task's lease may go unrenewed before a peer adopts it. A working
   # agent renews on every heartbeat (5s), so only a dead agent's lease lapses.
   claimIdleMs: 20000

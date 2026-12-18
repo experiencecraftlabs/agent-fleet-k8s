@@ -2,6 +2,10 @@ environment: "DigitalOcean Kubernetes, nyc3"
 # Overrides for the managed cluster. Images come from the registry, by commit.
 agents:
   replicas: 10
+  autoscaling:
+    enabled: true
+    minReplicas: 3
+    maxReplicas: 10
   imagePullPolicy: IfNotPresent
 postgres:
   persistence:

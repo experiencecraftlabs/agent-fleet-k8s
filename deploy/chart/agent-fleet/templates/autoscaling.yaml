@@ -1,0 +1,51 @@
+{{- with .Values.agents.autoscaling }}
+{{- if .enabled }}
+{{- if gt (int .maxReplicas) 20 }}
+{{- fail "agents.autoscaling.maxReplicas cannot exceed the 20 gateway keys created by scripts/create-secrets.sh" }}
+{{- end }}
+# The fleet follows the queue. KEDA reads two numbers from the task stream and
+# sizes the StatefulSet to whichever asks for more:
+#   waiting calls (consumer-group lag)  -> one agent per waitingCallsPerAgent
+#   calls in hand (pending entries)     -> one agent each, so nobody busy is removed
+# Agents removed on the way down get SIGTERM and finish their call first.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: agent
+  labels:
+    {{- include "fleet.labels" $ | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: StatefulSet
+    name: agent
+  minReplicaCount: {{ .minReplicas }}
+  maxReplicaCount: {{ .maxReplicas }}
+  pollingInterval: 5
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 0
+          policies:
+            - {type: Pods, value: {{ .maxReplicas }}, periodSeconds: 15}
+        scaleDown:
+          stabilizationWindowSeconds: {{ .scaleDownAfterSeconds }}
+  triggers:
+    - type: redis-streams
+      name: waiting
+      metadata:
+        address: {{ $.Release.Name }}-redis.{{ $.Release.Namespace }}.svc.cluster.local:6379
+        stream: fleet:tasks
+        consumerGroup: agents
+        lagCount: {{ .waitingCallsPerAgent | quote }}
+        activationLagCount: "0"
+    - type: redis-streams
+      name: in-hand
+      metadata:
+        address: {{ $.Release.Name }}-redis.{{ $.Release.Namespace }}.svc.cluster.local:6379
+        stream: fleet:tasks
+        consumerGroup: agents
+        pendingEntriesCount: "1"
+{{- end }}
+{{- end }}

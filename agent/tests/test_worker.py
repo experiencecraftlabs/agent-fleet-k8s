@@ -209,3 +209,22 @@ async def test_a_working_agent_renews_its_lease(r):
 
     peer = make_worker("agent-1", r, lambda req: httpx.Response(200, json=completion("x")), claim_idle_ms=60)
     assert await peer.next_task() is None
+
+
+async def test_clean_shutdown_finishes_then_gives_up_its_seat(r):
+    """Asked to stop (scale-down, rollout), an agent completes its call and removes its heartbeat."""
+    await r.xadd(TASKS, {"task_id": "t-last", "input": "call"})
+    w = make_worker("agent-9", r, lambda req: httpx.Response(200, json=completion("DISPOSITION: resolved")))
+    w.stopping.set()
+    original = w.run_once
+
+    async def one_more() -> bool:  # the call already in hand when the signal arrived
+        return await original()
+
+    await w.setup()
+    await one_more()
+    await w.run()
+    assert (await r.hget("fleet:task:t-last", "status")) == "completed"
+    assert not await r.exists("fleet:agent:agent-9")
+    assert [e["type"] for e in await events(r)][-1] == "agent.offline"
+    assert (await r.xpending(TASKS, GROUP))["pending"] == 0

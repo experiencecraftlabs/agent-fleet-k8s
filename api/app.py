@@ -181,9 +181,14 @@ class TaskIn(BaseModel):
 
 
 @app.get("/api/info", dependencies=[Depends(require_key)])
-async def info() -> dict[str, str]:
+async def info() -> dict[str, Any]:
     """Where this fleet is running, as set by the chart for each environment."""
-    return {"environment": os.environ.get("FLEET_ENVIRONMENT", "an unnamed cluster")}
+    return {
+        "environment": os.environ.get("FLEET_ENVIRONMENT", "an unnamed cluster"),
+        # Both zero when the fleet is a fixed size.
+        "min_agents": int(os.environ.get("FLEET_MIN_AGENTS") or 0),
+        "max_agents": int(os.environ.get("FLEET_MAX_AGENTS") or 0),
+    }
 
 
 @app.get("/healthz")

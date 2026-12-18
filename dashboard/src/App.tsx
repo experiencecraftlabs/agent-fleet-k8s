@@ -5,6 +5,7 @@ import {
   Approval,
   Client,
   FleetEvent,
+  FleetInfo,
   ModelInfo,
   Score,
   Summary,
@@ -138,7 +139,17 @@ const SEAT_NOTE: Record<string, string> = {
   crashed: "crashed, Kubernetes is restarting it",
 };
 
-function Seats({ agents, stats, onCrash }: { agents: Agent[]; stats: AgentStat[]; onCrash: (name: string) => void }) {
+function Seats({
+  agents,
+  stats,
+  onCrash,
+  capacity,
+}: {
+  agents: Agent[];
+  stats: AgentStat[];
+  onCrash: (name: string) => void;
+  capacity: number;
+}) {
   if (agents.length === 0) {
     return <p className="empty">No agents are reporting. Check that the fleet is running with `make status`.</p>;
   }
@@ -169,6 +180,12 @@ function Seats({ agents, stats, onCrash }: { agents: Agent[]; stats: AgentStat[]
           </li>
         );
       })}
+      {Array.from({ length: Math.max(0, capacity - agents.length) }, (_, i) => (
+        <li key={`empty-${i}`} className="seat seat-empty">
+          <span className="seat-state">not running</span>
+          <span className="seat-task">starts when the queue grows</span>
+        </li>
+      ))}
     </ol>
   );
 }
@@ -809,7 +826,7 @@ function Dashboard({ client, onUnauthorized }: { client: Client; onUnauthorized:
   const [stats, setStats] = useState<AgentStat[]>([]);
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [model, setModel] = useState("");
-  const [where, setWhere] = useState("");
+  const [info, setInfo] = useState<FleetInfo | null>(null);
   const [setSize, setSetSize] = useState(0);
   const [events, setEvents] = useState<FleetEvent[]>([]);
   const [live, setLive] = useState(false);
@@ -850,7 +867,7 @@ function Dashboard({ client, onUnauthorized }: { client: Client; onUnauthorized:
 
   useEffect(() => {
     client.dataset().then((d) => setSetSize(d.calls)).catch(() => setSetSize(0));
-    client.info().then((i) => setWhere(i.environment)).catch(() => setWhere(""));
+    client.info().then(setInfo).catch(() => setInfo(null));
   }, [client]);
 
   useEffect(() => {
@@ -935,6 +952,8 @@ function Dashboard({ client, onUnauthorized }: { client: Client; onUnauthorized:
 
   const working = agents.filter((a) => a.state === "working").length;
 
+  const scales = info !== null && info.max_agents > 0;
+
   return (
     <main className="dash">
       <header>
@@ -945,7 +964,8 @@ function Dashboard({ client, onUnauthorized }: { client: Client; onUnauthorized:
             limits, and nothing an agent decides is filed until a person approves it.
           </p>
           <p className="where">
-            {agents.length} agents running on {where || "Kubernetes"}
+            {agents.length} {agents.length === 1 ? "agent" : "agents"} running on {info?.environment || "Kubernetes"}
+            {scales && `, scaling between ${info.min_agents} and ${info.max_agents} with the queue`}
             <button type="button" className="quiet small" onClick={clearAll}>
               Clear all results
             </button>
@@ -961,11 +981,12 @@ function Dashboard({ client, onUnauthorized }: { client: Client; onUnauthorized:
         <div className="row spread">
           <h2>The fleet</h2>
           <p className="help">
-            Each seat is one agent in its own pod. Crash one while it works: Kubernetes restarts it and another agent finishes its
-            call.
+            Each seat is one agent in its own pod.
+            {scales && " Seats fill as the queue grows and empty again once it has been quiet for a while."} Crash one while it
+            works: Kubernetes restarts it and another agent finishes its call.
           </p>
         </div>
-        <Seats agents={agents} stats={stats} onCrash={crash} />
+        <Seats agents={agents} stats={stats} onCrash={crash} capacity={scales ? info.max_agents : 0} />
         <ModelPicker models={models} current={model} onChoose={chooseModel} />
       </section>
 

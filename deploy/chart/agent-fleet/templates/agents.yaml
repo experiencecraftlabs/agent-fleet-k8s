@@ -29,7 +29,9 @@ metadata:
     {{- include "fleet.labels" . | nindent 4 }}
 spec:
   serviceName: {{ .Release.Name }}-agent
+  {{- if not .Values.agents.autoscaling.enabled }}
   replicas: {{ .Values.agents.replicas }}
+  {{- end }}
   podManagementPolicy: Parallel
   selector:
     matchLabels:

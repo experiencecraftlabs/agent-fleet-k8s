@@ -155,7 +155,8 @@ class Worker:
         self.current_task = ""
         self.current_msg = ""
         self.started_at = time.time()
-        self.stopping = asyncio.Event()
+        self.stopping = asyncio.Event()  # asked to stop: finish the task in hand, take no more
+        self.finished = asyncio.Event()  # the task loop has ended
 
     async def setup(self) -> None:
         try:
@@ -208,24 +209,26 @@ class Worker:
         os._exit(1)
 
     async def control_loop(self) -> None:
-        while not self.stopping.is_set():
+        while not self.finished.is_set():
             try:
                 await self.crash_if_told()
             except Exception:
                 log.exception("control check failed")
             try:
-                await asyncio.wait_for(self.stopping.wait(), timeout=1.0)
+                await asyncio.wait_for(self.finished.wait(), timeout=1.0)
             except asyncio.TimeoutError:
                 pass
 
     async def heartbeat_loop(self) -> None:
-        while not self.stopping.is_set():
+        # Runs until the task loop ends, not until shutdown is requested: an
+        # agent finishing its last call must keep that call's lease alive.
+        while not self.finished.is_set():
             try:
                 await self.beat()
             except Exception:  # a missed beat must never stop the worker
                 log.exception("heartbeat failed")
             try:
-                await asyncio.wait_for(self.stopping.wait(), timeout=self.s.heartbeat_seconds)
+                await asyncio.wait_for(self.finished.wait(), timeout=self.s.heartbeat_seconds)
             except asyncio.TimeoutError:
                 pass
 
@@ -386,8 +389,12 @@ class Worker:
                     await asyncio.sleep(2)
         finally:
             self.stopping.set()
+            self.finished.set()
             await beat
             await control
+            # A clean exit (scale-down, rollout) removes the seat at once
+            # instead of leaving a stale heartbeat to expire.
+            await self.r.delete(f"fleet:agent:{self.s.name}")
             await self.emit("agent.offline")
 
 

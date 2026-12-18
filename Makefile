@@ -85,11 +85,19 @@ lint:
 	  --set-string 'gateway.models[0].alias=agent-default' --set-string 'gateway.models[0].route=openrouter/vendor/model:free' \
 	  | grep -A3 'model_name: agent-default' | grep -q 'model: openrouter/vendor/model:free'
 	helm template $(RELEASE) $(CHART) -n $(NS) | grep -q 'model_name: haiku-4.5'
+	helm template $(RELEASE) $(CHART) -n $(NS) -f $(CHART)/values-cloud.yaml | grep -q 'kind: ScaledObject'
+	! helm template $(RELEASE) $(CHART) -n $(NS) | grep -q 'kind: ScaledObject'
+	helm template $(RELEASE) $(CHART) -n $(NS) | grep -q '^  replicas: 10'
+	! helm template $(RELEASE) $(CHART) -n $(NS) --set agents.autoscaling.enabled=true --set agents.autoscaling.maxReplicas=21 >/dev/null 2>&1
 
 local-up: check-tools
 	@k3d cluster list $(CLUSTER) >/dev/null 2>&1 || k3d cluster create --config deploy/local/k3d.yaml
 	$(MAKE) images
 	$(MAKE) deploy
+
+# The autoscaler, pinned. It is the one component not built in this repo, and
+# it is removed with the cluster.
+KEDA_VERSION ?= 2.21.0
 
 # Installs or upgrades the stack on whichever cluster ENV selects.
 deploy:
@@ -97,6 +105,8 @@ deploy:
 	@[ -n "$(KCTX)" ] || { echo "No cluster context for ENV=$(ENV). For the cloud, run 'make up' first, or 'make kubeconfig' if the cluster already exists."; exit 1; }
 	kubectl --context $(KCTX) create namespace $(NS) --dry-run=client -o yaml | kubectl --context $(KCTX) apply -f -
 	KUBE_CONTEXT=$(KCTX) NAMESPACE=$(NS) bash scripts/create-secrets.sh
+	helm upgrade --install keda keda --repo https://kedacore.github.io/charts --version $(KEDA_VERSION) \
+	  --kube-context $(KCTX) -n keda --create-namespace --wait --timeout 5m
 	helm upgrade --install $(RELEASE) $(CHART) --kube-context $(KCTX) -n $(NS) \
 	  -f $(CHART)/$(VALUES) $(EXTRA_VALUES) $(MODEL_FLAG) $(BUDGET_FLAG) $(IMAGE_FLAGS) \
 	  --wait --timeout 15m
@@ -186,10 +196,11 @@ logs:
 	kubectl --context $(KCTX) -n $(NS) logs -l app.kubernetes.io/name=agent --prefix --tail=50 -f
 
 smoke:
-	KUBE_CONTEXT=$(KCTX) NAMESPACE=$(NS) RELEASE=$(RELEASE) bash scripts/smoke.sh
+	KUBE_CONTEXT=$(KCTX) NAMESPACE=$(NS) RELEASE=$(RELEASE) SMOKE_SCALE=$(SMOKE_SCALE) bash scripts/smoke.sh
 
 status:
 	kubectl --context $(KCTX) -n $(NS) get pods,svc,pvc
+	@kubectl --context $(KCTX) -n $(NS) get scaledobject,hpa 2>/dev/null || true
 
 local-down:
 	k3d cluster delete $(CLUSTER)

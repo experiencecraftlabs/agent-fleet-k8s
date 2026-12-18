@@ -55,11 +55,13 @@ jobs:
       - name: Tool versions
         run: mise ls --current
       - run: make local-up EXTRA_VALUES="-f deploy/chart/agent-fleet/values-ci.yaml"
-      - run: make smoke
+      - run: make smoke SMOKE_SCALE=1
       - name: Diagnostics
         if: failure()
         run: |
           kubectl --context k3d-agent-fleet -n agent-fleet get pods -o wide || true
+          kubectl --context k3d-agent-fleet -n agent-fleet describe scaledobject,hpa || true
+          kubectl --context k3d-agent-fleet -n keda logs deploy/keda-operator --tail=80 || true
           kubectl --context k3d-agent-fleet -n agent-fleet describe pods || true
           kubectl --context k3d-agent-fleet -n agent-fleet logs deploy/fleet-gateway --all-containers --tail=200 || true
           kubectl --context k3d-agent-fleet -n agent-fleet logs -l app.kubernetes.io/name=agent --all-containers --prefix --tail=100 || true

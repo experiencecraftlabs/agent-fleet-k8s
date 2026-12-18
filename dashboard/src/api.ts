@@ -1,5 +1,7 @@
 export type Agent = { name: string; state: string; task_id?: string; model?: string; ts?: string; since?: string };
 
+export type FleetInfo = { environment: string; min_agents: number; max_agents: number };
+
 export type Task = {
   task_id: string;
   status: string;
@@ -124,7 +126,7 @@ export function makeClient(key: string) {
         method: "POST",
         body: JSON.stringify({ type, outcome }),
       }),
-    info: () => call<{ environment: string }>("/api/info"),
+    info: () => call<FleetInfo>("/api/info"),
     models: () => call<{ current: string; models: ModelInfo[] }>("/api/models"),
     chooseModel: (id: string) => call<{ current: string }>("/api/models/current", { method: "POST", body: JSON.stringify({ id }) }),
     agentStats: () => call<AgentStat[]>("/api/agents/stats"),

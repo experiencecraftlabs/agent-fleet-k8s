@@ -145,6 +145,35 @@ done
 [ -n "$BACK" ] || { echo "FAIL: agent-0 did not crash and come back (restarts before: $BEFORE, now: $(restarts))"; exit 1; }
 echo "ok   agent-0 crashed on request, was restarted by Kubernetes, and is reporting again"
 
+# --- autoscaling: the scaler can read the queue; in CI, a backlog grows the fleet
+if k get scaledobject agent >/dev/null 2>&1; then
+  READY=""
+  for i in $(seq 1 30); do
+    READY="$(k get scaledobject agent -o 'jsonpath={.status.conditions[?(@.type=="Ready")].status}')"
+    [ "$READY" = True ] && break
+    sleep 2
+  done
+  [ "$READY" = True ] || { echo "FAIL: the autoscaler is not ready"; k describe scaledobject agent | tail -20; exit 1; }
+  MIN="$(k get scaledobject agent -o 'jsonpath={.spec.minReplicaCount}')"
+  MAX="$(k get scaledobject agent -o 'jsonpath={.spec.maxReplicaCount}')"
+  echo "ok   autoscaler is reading the queue, fleet scales between $MIN and $MAX agents"
+  # Only where the model is a free stand-in: this queues several hundred calls.
+  if [ -n "${SMOKE_SCALE:-}" ]; then
+    curl -fsS -X POST -H "Authorization: Bearer $CONTROL" -H 'Content-Type: application/json' \
+      -d '{"rounds": 10}' "$DASH/api/dataset/queue" >/dev/null
+    GREW=""
+    for i in $(seq 1 60); do
+      NOW="$(k get statefulset agent -o 'jsonpath={.spec.replicas}')"
+      if [ "${NOW:-0}" -gt "$MIN" ]; then GREW="$NOW"; break; fi
+      sleep 2
+    done
+    [ -n "$GREW" ] || { echo "FAIL: a backlog of 400 calls did not grow the fleet past $MIN agents"; k describe hpa | tail -30; exit 1; }
+    echo "ok   a backlog grew the fleet from $MIN to $GREW agents"
+  fi
+else
+  echo "info autoscaling is off for this cluster"
+fi
+
 PENDING="$(rc --scan --pattern 'fleet:approval:*' | grep -c . || true)"
 echo "info $PENDING dispositions waiting for human approval"
 echo "---- agent output ----"

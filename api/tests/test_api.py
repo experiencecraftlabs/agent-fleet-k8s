@@ -164,3 +164,12 @@ async def test_crash_request_leaves_a_note_for_a_reporting_agent(client):
     await r.hset("fleet:agent:agent-3", mapping={"state": "working"})
     assert (await c.post("/api/agents/agent-3/crash", headers=KEY)).status_code == 202
     assert await r.get("fleet:crash:agent-3") == "1" and 0 < await r.ttl("fleet:crash:agent-3") <= 30
+
+
+async def test_info_reports_where_it_runs_and_the_scaling_range(client, monkeypatch):
+    c, _ = client
+    assert (await c.get("/api/info", headers=KEY)).json() == {"environment": "an unnamed cluster", "min_agents": 0, "max_agents": 0}
+    monkeypatch.setenv("FLEET_ENVIRONMENT", "k3d")
+    monkeypatch.setenv("FLEET_MIN_AGENTS", "3")
+    monkeypatch.setenv("FLEET_MAX_AGENTS", "10")
+    assert (await c.get("/api/info", headers=KEY)).json() == {"environment": "k3d", "min_agents": 3, "max_agents": 10}

@@ -791,3 +791,16 @@ header {
 .seat-crashed .seat-task {
   color: var(--ink);
 }
+
+/* A seat the autoscaler has not filled. */
+.seat-empty {
+  background: transparent;
+  border: 2px dashed #c3c9d3;
+  border-top-width: 2px;
+  align-content: center;
+}
+
+.seat-empty .seat-state {
+  color: var(--muted);
+  font-weight: 600;
+}
