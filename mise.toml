@@ -3,4 +3,4 @@
 helm = "4.3.3"
 k3d = "5.9.0"
 kubectl = "1.38.0"
-terraform = "latest"
+terraform = "1.17.3"
