@@ -25,7 +25,8 @@ PGPASS="$(existing POSTGRES_PASSWORD)"
 
 umask 077
 TMP="$(mktemp)"
-trap 'rm -f "$TMP"' EXIT
+TMP2="$(mktemp)"
+trap 'rm -f "$TMP" "$TMP2"' EXIT
 {
   echo "OPENROUTER_API_KEY=$OPENROUTER_API_KEY"
   echo "LITELLM_MASTER_KEY=$MASTER"
@@ -35,3 +36,20 @@ trap 'rm -f "$TMP"' EXIT
 k create secret generic "$NAME" --from-env-file="$TMP" --dry-run=client -o yaml \
   | k apply -f - >/dev/null
 echo "secret/$NAME ready in namespace $NS"
+
+# One gateway key per agent. Created once and then left alone, so keys already
+# registered with the gateway keep working. To change the count, delete the
+# Secret and re-run.
+AGENT_KEYS="${AGENT_KEYS_SECRET:-agent-fleet-agent-keys}"
+MAX_AGENTS="${MAX_AGENTS:-20}"
+if k get secret "$AGENT_KEYS" >/dev/null 2>&1; then
+  echo "secret/$AGENT_KEYS already present, left unchanged"
+else
+  i=0
+  while [ "$i" -lt "$MAX_AGENTS" ]; do
+    echo "agent-$i=sk-$(openssl rand -hex 24)"
+    i=$((i+1))
+  done > "$TMP2"
+  k create secret generic "$AGENT_KEYS" --from-env-file="$TMP2" >/dev/null
+  echo "secret/$AGENT_KEYS created with $MAX_AGENTS agent keys"
+fi

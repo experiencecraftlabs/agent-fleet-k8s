@@ -1,0 +1,120 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-agent-profiles
+  labels:
+    {{- include "fleet.labels" . | nindent 4 }}
+data:
+  profiles.json: |
+    {{- toJson .Values.agents.profiles | nindent 4 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-agent
+  labels:
+    {{- include "fleet.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: agent
+    app.kubernetes.io/instance: {{ .Release.Name }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  # Pods are named agent-0, agent-1, ... and keep that identity across restarts.
+  name: agent
+  labels:
+    {{- include "fleet.labels" . | nindent 4 }}
+spec:
+  serviceName: {{ .Release.Name }}-agent
+  replicas: {{ .Values.agents.replicas }}
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: agent
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: agent
+        app.kubernetes.io/instance: {{ .Release.Name }}
+      annotations:
+        checksum/profiles: {{ toJson .Values.agents.profiles | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # Copies only this pod's key out of the shared Secret. The agent
+        # container never mounts the Secret, so it cannot read its peers' keys.
+        - name: own-key
+          image: busybox:1.36
+          command: ["sh", "-c", "cp /keys/$(POD_NAME) /run/agent/key"]
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: all-keys
+              mountPath: /keys
+              readOnly: true
+            - name: own-key
+              mountPath: /run/agent
+      containers:
+        - name: agent
+          image: {{ .Values.agents.image }}
+          imagePullPolicy: {{ .Values.agents.imagePullPolicy }}
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: REDIS_URL
+              value: redis://{{ .Release.Name }}-redis:6379/0
+            - name: GATEWAY_URL
+              value: http://{{ .Release.Name }}-gateway:4000/v1
+            - name: CLAIM_IDLE_MS
+              value: {{ .Values.agents.claimIdleMs | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            {{- toYaml .Values.agents.resources | nindent 12 }}
+          volumeMounts:
+            - name: own-key
+              mountPath: /run/agent
+              readOnly: true
+            - name: profiles
+              mountPath: /etc/agent
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: all-keys
+          secret:
+            secretName: {{ .Values.agentKeysSecretName }}
+            defaultMode: 0440
+        - name: own-key
+          emptyDir:
+            medium: Memory
+        - name: profiles
+          configMap:
+            name: {{ .Release.Name }}-agent-profiles
+        - name: tmp
+          emptyDir: {}

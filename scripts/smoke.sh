@@ -36,11 +36,45 @@ curl -fsS -H "Authorization: Bearer $MASTER" "$BASE/v1/models" | grep -q agent-d
 echo "ok   model alias agent-default registered"
 
 case "$ORKEY" in
-  dummy*) echo "skip model call (placeholder OpenRouter key)"; exit 0 ;;
+  dummy*) echo "skip direct model call (placeholder OpenRouter key)"; LIVE=0 ;;
+  *) LIVE=1 ;;
 esac
+
+if [ "$LIVE" = 1 ]; then
 
 OUT="$(curl -sS -H "Authorization: Bearer $MASTER" -H 'Content-Type: application/json' \
   -d '{"model":"agent-default","max_tokens":16,"messages":[{"role":"user","content":"Reply with the single word: ready"}]}' \
   "$BASE/v1/chat/completions")"
 echo "$OUT" | grep -q '"choices"' || { echo "FAIL: model call did not return choices:"; echo "$OUT" | head -c 600; echo; exit 1; }
 echo "ok   model call through gateway -> OpenRouter succeeded"
+fi
+
+# --- the fleet: agents are alive, and a task travels queue -> agent -> gateway -> result
+rc() { k exec "deploy/${RELEASE}-redis" -- redis-cli "$@"; }
+
+AGENTS=0
+for i in $(seq 1 30); do
+  AGENTS="$(rc --scan --pattern 'fleet:agent:*' | grep -c . || true)"
+  [ "$AGENTS" -ge 1 ] && break
+  sleep 2
+done
+[ "$AGENTS" -ge 1 ] || { echo "FAIL: no agent heartbeats in Redis"; exit 1; }
+echo "ok   $AGENTS agents reporting heartbeats"
+
+TID="smoke-$(date +%s)"
+k exec -i "deploy/${RELEASE}-redis" -- redis-cli -x XADD fleet:tasks '*' task_id "$TID" input \
+  < samples/transcript-001.txt >/dev/null
+STATUS=""
+for i in $(seq 1 90); do
+  STATUS="$(rc HGET "fleet:task:$TID" status)"
+  case "$STATUS" in completed|failed|dead) break ;; esac
+  sleep 2
+done
+if [ "$STATUS" != completed ]; then
+  echo "FAIL: task $TID ended as '${STATUS:-never picked up}'"
+  rc HGETALL "fleet:task:$TID" || true
+  exit 1
+fi
+echo "ok   task $TID completed by $(rc HGET "fleet:task:$TID" agent) in $(rc HGET "fleet:task:$TID" seconds)s"
+echo "---- agent output ----"
+rc HGET "fleet:task:$TID" output

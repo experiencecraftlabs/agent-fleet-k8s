@@ -1,0 +1,9 @@
+# CI has no model credentials: the gateway answers the alias itself, which
+# still exercises queue -> agent -> gateway key auth -> result.
+gateway:
+  models:
+    - alias: agent-default
+      route: openrouter/openrouter/auto
+      mock: "SUMMARY: mock. QA SCORE: 3. COMPLIANCE: mock. DISPOSITION: resolved."
+agents:
+  replicas: 2

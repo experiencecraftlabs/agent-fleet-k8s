@@ -1,0 +1,92 @@
+# Registers every agent key with the gateway, each with its own budget, rate
+# limit and model allowlist. Runs after each install or upgrade and is safe to
+# re-run: an existing key is updated in place.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-key-registration
+  labels:
+    {{- include "fleet.labels" . | nindent 4 }}
+data:
+  register.sh: |
+    set -eu
+    GW="http://{{ .Release.Name }}-gateway:4000"
+    i=0
+    until curl -fsS "$GW/health/readiness" >/dev/null 2>&1; do
+      i=$((i+1)); [ "$i" -gt 120 ] && { echo "gateway never became ready"; exit 1; }
+      sleep 3
+    done
+    LIMITS='"models":{{ toJson .Values.agents.key.models }},"max_budget":{{ .Values.agents.key.maxBudgetUsd }},"rpm_limit":{{ .Values.agents.key.rpmLimit }}'
+    for f in /keys/agent-*; do
+      name="$(basename "$f")"; key="$(cat "$f")"
+      body="{\"key\":\"$key\",\"key_alias\":\"$name\",\"metadata\":{\"agent\":\"$name\"},$LIMITS}"
+      code="$(curl -s -o /tmp/out -w '%{http_code}' -X POST "$GW/key/generate" \
+        -H "Authorization: Bearer $LITELLM_MASTER_KEY" -H 'Content-Type: application/json' -d "$body")"
+      if [ "$code" != 200 ]; then
+        code="$(curl -s -o /tmp/out -w '%{http_code}' -X POST "$GW/key/update" \
+          -H "Authorization: Bearer $LITELLM_MASTER_KEY" -H 'Content-Type: application/json' \
+          -d "{\"key\":\"$key\",$LIMITS}")"
+        [ "$code" = 200 ] || { echo "failed to register $name (HTTP $code):"; head -c 400 /tmp/out; echo; exit 1; }
+        echo "updated $name"
+      else
+        echo "registered $name"
+      fi
+    done
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-key-registration
+  labels:
+    {{- include "fleet.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: register
+          image: {{ .Values.keyRegistration.image }}
+          command: ["sh", "/scripts/register.sh"]
+          env:
+            - name: LITELLM_MASTER_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secretName }}
+                  key: LITELLM_MASTER_KEY
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: keys
+              mountPath: /keys
+              readOnly: true
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: keys
+          secret:
+            secretName: {{ .Values.agentKeysSecretName }}
+            defaultMode: 0440
+        - name: scripts
+          configMap:
+            name: {{ .Release.Name }}-key-registration
+        - name: tmp
+          emptyDir: {}

@@ -8,6 +8,16 @@ permissions:
   contents: read
 
 jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -q -r agent/requirements-dev.txt
+      - run: make test
+
   chart:
     runs-on: ubuntu-latest
     steps:
@@ -17,7 +27,7 @@ jobs:
 
   k3d-smoke:
     runs-on: ubuntu-latest
-    needs: chart
+    needs: [chart, unit]
     env:
       # Placeholder: CI proves the platform comes up and enforces auth.
       # The real model call runs locally with your own key.
@@ -27,7 +37,7 @@ jobs:
       - uses: jdx/mise-action@v2
       - name: Tool versions
         run: mise ls --current
-      - run: make local-up
+      - run: make local-up EXTRA_VALUES="-f deploy/chart/agent-fleet/values-ci.yaml"
       - run: make smoke
       - name: Diagnostics
         if: failure()
@@ -35,3 +45,5 @@ jobs:
           kubectl --context k3d-agent-fleet -n agent-fleet get pods -o wide || true
           kubectl --context k3d-agent-fleet -n agent-fleet describe pods || true
           kubectl --context k3d-agent-fleet -n agent-fleet logs deploy/fleet-gateway --all-containers --tail=200 || true
+          kubectl --context k3d-agent-fleet -n agent-fleet logs -l app.kubernetes.io/name=agent --all-containers --prefix --tail=100 || true
+          kubectl --context k3d-agent-fleet -n agent-fleet logs job/fleet-key-registration --tail=100 || true

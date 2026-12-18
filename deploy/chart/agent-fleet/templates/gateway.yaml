@@ -12,6 +12,9 @@ data:
         litellm_params:
           model: {{ .route }}
           api_key: os.environ/OPENROUTER_API_KEY
+          {{- if .mock }}
+          mock_response: {{ .mock | quote }}
+          {{- end }}
     {{- end }}
     litellm_settings:
       drop_params: true

@@ -31,3 +31,43 @@ gateway:
   resources:
     requests: {cpu: 100m, memory: 512Mi}
     limits: {memory: 1536Mi}
+
+# Secret holding one gateway key per agent (agent-0, agent-1, ...), created by
+# scripts/create-secrets.sh. The fleet can never scale past the number of keys.
+agentKeysSecretName: agent-fleet-agent-keys
+
+agents:
+  image: agent-fleet/agent:dev
+  imagePullPolicy: IfNotPresent
+  replicas: 10
+  # How long a claimed task may sit unacknowledged before a peer adopts it.
+  claimIdleMs: 60000
+  # Applied to every agent's gateway key by the registration job.
+  key:
+    maxBudgetUsd: 1.0
+    rpmLimit: 30
+    models: ["agent-default"]
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 256Mi}
+  profiles:
+    default:
+      model: agent-default
+      max_turns: 6
+      task_timeout_seconds: 120
+      instructions: |
+        You are a contact-center quality analyst. You are given one call transcript.
+        Reply with exactly these sections:
+        SUMMARY: two sentences on why the customer called and how it ended.
+        QA SCORE: an integer from 1 to 5 with one sentence of justification, judging
+        greeting, verification, empathy, resolution and closing.
+        COMPLIANCE: for each of [recording disclosure, identity verification,
+        payment terms stated], say met or missed with the line that shows it.
+        DISPOSITION: one of resolved, follow-up needed, escalate.
+        Never repeat account numbers or other personal identifiers in your reply.
+    # Per-agent overrides, keyed by pod name. Example:
+    #   agent-3: {max_turns: 2}
+    overrides: {}
+
+keyRegistration:
+  image: curlimages/curl:8.11.1

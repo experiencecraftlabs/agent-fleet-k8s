@@ -1,0 +1,10 @@
+[Synthetic call transcript. All names and numbers are invented.]
+Agent: Thank you for calling Northwind Utilities, this is Dana. This call may be recorded for quality. How can I help?
+Customer: Hi, my bill doubled this month and nobody warned me.
+Agent: I'm sorry about that. Can I get your account number?
+Customer: It's 4471-2209.
+Agent: Thanks. I can see a rate change took effect on the first, and your usage was up eleven percent. I can set up a payment plan over three months if that helps.
+Customer: I guess. Nobody told me about the rate change though.
+Agent: I understand. A notice went out by email in October. I've set up the plan; the first payment of 62 dollars is due on the fifteenth. Anything else?
+Customer: No, that's it.
+Agent: Thanks for calling Northwind.

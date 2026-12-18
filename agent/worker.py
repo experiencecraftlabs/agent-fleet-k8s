@@ -1,0 +1,264 @@
+"""Agent worker. One process per pod.
+
+Pulls tasks from a Redis Stream consumer group, runs them through the OpenAI
+Agents SDK against the model gateway using this pod's own gateway key, and
+reports what it is doing as events and a heartbeat. It holds no database
+credentials: the control API turns events into durable state.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import signal
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import openai
+import redis.asyncio as aioredis
+from redis.exceptions import ResponseError
+
+from agents import Agent, OpenAIChatCompletionsModel, Runner, set_tracing_disabled
+
+TASKS = "fleet:tasks"
+EVENTS = "fleet:events"
+GROUP = "agents"
+
+log = logging.getLogger("agent")
+
+DEFAULT_PROFILE: dict[str, Any] = {
+    "model": "agent-default",
+    "max_turns": 6,
+    "task_timeout_seconds": 120,
+    "instructions": "You are a helpful assistant.",
+}
+
+
+@dataclass
+class Settings:
+    name: str
+    redis_url: str
+    gateway_url: str
+    gateway_key: str
+    profile: dict[str, Any] = field(default_factory=dict)
+    block_ms: int = 5000
+    claim_idle_ms: int = 60000
+    max_deliveries: int = 3
+    blocked_backoff_seconds: float = 30.0
+    heartbeat_seconds: float = 5.0
+
+    @classmethod
+    def from_env(cls) -> "Settings":
+        name = os.environ.get("POD_NAME") or os.uname().nodename
+        key = Path(os.environ.get("GATEWAY_KEY_FILE", "/run/agent/key")).read_text().strip()
+        return cls(
+            name=name,
+            redis_url=os.environ["REDIS_URL"],
+            gateway_url=os.environ["GATEWAY_URL"],
+            gateway_key=key,
+            profile=load_profile(name, os.environ.get("PROFILES_FILE", "/etc/agent/profiles.json")),
+            claim_idle_ms=int(os.environ.get("CLAIM_IDLE_MS", "60000")),
+        )
+
+
+def load_profile(name: str, path: str) -> dict[str, Any]:
+    """Fleet-wide defaults, overlaid with this agent's own overrides if any."""
+    profile = dict(DEFAULT_PROFILE)
+    p = Path(path)
+    if p.exists():
+        doc = json.loads(p.read_text())
+        profile.update(doc.get("default", {}))
+        profile.update(doc.get("overrides", {}).get(name, {}))
+    return profile
+
+
+def is_blocking(exc: BaseException) -> bool:
+    """True when the gateway refused this agent rather than this task.
+
+    Budget exhausted, key rejected, rate limited: another agent may still be
+    able to do the work, so the task must go back to the queue.
+    """
+    if isinstance(exc, (openai.AuthenticationError, openai.PermissionDeniedError, openai.RateLimitError)):
+        return True
+    text = str(exc).lower()
+    return "budget" in text and "exceed" in text
+
+
+class Worker:
+    def __init__(self, settings: Settings, redis_client: Any = None, openai_client: Any = None):
+        self.s = settings
+        self.r = redis_client or aioredis.from_url(settings.redis_url, decode_responses=True)
+        client = openai_client or openai.AsyncOpenAI(
+            base_url=settings.gateway_url, api_key=settings.gateway_key, max_retries=1
+        )
+        set_tracing_disabled(True)
+        self.agent = Agent(
+            name=settings.name,
+            instructions=settings.profile["instructions"],
+            model=OpenAIChatCompletionsModel(model=settings.profile["model"], openai_client=client),
+        )
+        self.state = "idle"
+        self.current_task = ""
+        self.stopping = asyncio.Event()
+
+    async def setup(self) -> None:
+        try:
+            await self.r.xgroup_create(TASKS, GROUP, id="0", mkstream=True)
+        except ResponseError as e:
+            if "BUSYGROUP" not in str(e):
+                raise
+
+    async def emit(self, kind: str, task_id: str = "", **data: Any) -> None:
+        await self.r.xadd(
+            EVENTS,
+            {"type": kind, "agent": self.s.name, "task_id": task_id, "ts": f"{time.time():.3f}", "data": json.dumps(data)},
+            maxlen=10000,
+            approximate=True,
+        )
+
+    async def beat(self) -> None:
+        key = f"fleet:agent:{self.s.name}"
+        await self.r.hset(
+            key,
+            mapping={
+                "state": self.state,
+                "task_id": self.current_task,
+                "model": self.s.profile["model"],
+                "ts": f"{time.time():.3f}",
+            },
+        )
+        await self.r.expire(key, int(self.s.heartbeat_seconds * 4))
+
+    async def heartbeat_loop(self) -> None:
+        while not self.stopping.is_set():
+            try:
+                await self.beat()
+            except Exception:  # a missed beat must never stop the worker
+                log.exception("heartbeat failed")
+            try:
+                await asyncio.wait_for(self.stopping.wait(), timeout=self.s.heartbeat_seconds)
+            except asyncio.TimeoutError:
+                pass
+
+    async def set_state(self, state: str, task_id: str = "") -> None:
+        self.state, self.current_task = state, task_id
+        await self.beat()
+
+    async def next_task(self) -> tuple[str, dict[str, str]] | None:
+        # First adopt work another agent took and never finished (its pod died).
+        claimed = await self.r.xautoclaim(
+            TASKS, GROUP, self.s.name, min_idle_time=self.s.claim_idle_ms, start_id="0-0", count=1
+        )
+        messages = claimed[1]
+        if messages and messages[0][1]:
+            return messages[0]
+        fresh = await self.r.xreadgroup(GROUP, self.s.name, {TASKS: ">"}, count=1, block=self.s.block_ms)
+        if fresh and fresh[0][1]:
+            return fresh[0][1][0]
+        return None
+
+    async def deliveries(self, msg_id: str) -> int:
+        rows = await self.r.xpending_range(TASKS, GROUP, min=msg_id, max=msg_id, count=1)
+        return int(rows[0]["times_delivered"]) if rows else 1
+
+    async def handle(self, msg_id: str, fields: dict[str, str]) -> None:
+        task_id = fields.get("task_id") or msg_id
+        task_key = f"fleet:task:{task_id}"
+
+        attempt = await self.deliveries(msg_id)
+        if attempt > self.s.max_deliveries:
+            await self.r.hset(task_key, mapping={"status": "dead", "error": "delivery limit reached"})
+            await self.emit("task.dead", task_id, attempts=attempt)
+            await self.r.xack(TASKS, GROUP, msg_id)
+            return
+
+        await self.set_state("working", task_id)
+        started = time.time()
+        await self.r.hset(task_key, mapping={"status": "running", "agent": self.s.name, "attempt": attempt})
+        await self.emit("task.started", task_id, attempt=attempt)
+
+        try:
+            result = await asyncio.wait_for(
+                Runner.run(self.agent, fields.get("input", ""), max_turns=int(self.s.profile["max_turns"])),
+                timeout=float(self.s.profile["task_timeout_seconds"]),
+            )
+        except Exception as exc:
+            if is_blocking(exc):
+                # Leave the message unacknowledged: after claim_idle_ms another
+                # agent adopts it. This agent steps back before trying again.
+                await self.r.hset(task_key, mapping={"status": "queued", "agent": ""})
+                await self.emit("agent.blocked", task_id, reason=type(exc).__name__, detail=str(exc)[:300])
+                await self.set_state("blocked", "")
+                try:
+                    await asyncio.wait_for(self.stopping.wait(), timeout=self.s.blocked_backoff_seconds)
+                except asyncio.TimeoutError:
+                    pass
+                await self.set_state("idle")
+                return
+            detail = "timed out" if isinstance(exc, asyncio.TimeoutError) else str(exc)[:500]
+            await self.r.hset(task_key, mapping={"status": "failed", "error": detail})
+            await self.emit("task.failed", task_id, reason=type(exc).__name__, detail=detail)
+            await self.r.xack(TASKS, GROUP, msg_id)
+            await self.set_state("idle")
+            return
+
+        usage = getattr(getattr(result, "context_wrapper", None), "usage", None)
+        tokens_in = int(getattr(usage, "input_tokens", 0) or 0)
+        tokens_out = int(getattr(usage, "output_tokens", 0) or 0)
+        output = str(result.final_output)
+        seconds = round(time.time() - started, 2)
+        await self.r.hset(
+            task_key,
+            mapping={
+                "status": "completed",
+                "agent": self.s.name,
+                "output": output,
+                "tokens_in": tokens_in,
+                "tokens_out": tokens_out,
+                "seconds": seconds,
+            },
+        )
+        await self.emit("task.completed", task_id, tokens_in=tokens_in, tokens_out=tokens_out, seconds=seconds)
+        await self.r.xack(TASKS, GROUP, msg_id)
+        await self.set_state("idle")
+
+    async def run_once(self) -> bool:
+        task = await self.next_task()
+        if task is None:
+            return False
+        await self.handle(task[0], task[1])
+        return True
+
+    async def run(self) -> None:
+        await self.setup()
+        await self.emit("agent.online", model=self.s.profile["model"])
+        beat = asyncio.create_task(self.heartbeat_loop())
+        try:
+            while not self.stopping.is_set():
+                try:
+                    await self.run_once()
+                except Exception:
+                    log.exception("worker loop error")
+                    await asyncio.sleep(2)
+        finally:
+            self.stopping.set()
+            await beat
+            await self.emit("agent.offline")
+
+
+async def main() -> None:
+    logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(message)s")
+    worker = Worker(Settings.from_env())
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        loop.add_signal_handler(sig, worker.stopping.set)
+    log.info("agent %s starting, model alias %s", worker.s.name, worker.s.profile["model"])
+    await worker.run()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
