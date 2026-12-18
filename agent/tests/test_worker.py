@@ -164,3 +164,48 @@ async def test_a_task_can_name_its_own_model(r):
     assert seen["model"] == "haiku-4.5"
     assert (await r.hgetall("fleet:task:t7"))["model"] == "haiku-4.5"
     assert (await r.hgetall("fleet:agent:agent-0"))["model"] == "haiku-4.5"
+
+
+async def test_crash_on_request_leaves_the_task_for_a_peer(r):
+    """The operator's crash note kills the agent mid-task; a peer finishes the work."""
+    await r.xadd(TASKS, {"task_id": "t-crash", "input": "call"})
+    doomed = make_worker("agent-0", r, lambda req: httpx.Response(200, json=completion("unused")))
+    await doomed.setup()
+    msg_id, fields = await doomed.next_task()
+    doomed.current_msg, doomed.current_task, doomed.state = msg_id, "t-crash", "working"
+
+    died = []
+    doomed.die = lambda: died.append(True)
+    await doomed.crash_if_told()
+    assert not died, "no note, no crash"
+
+    await r.set("fleet:crash:agent-0", "1")
+    await doomed.crash_if_told()
+    assert died and await r.get("fleet:crash:agent-0") is None
+    assert (await r.hget("fleet:agent:agent-0", "state")) == "crashed"
+    assert any(e["type"] == "agent.crashed" and e["task_id"] == "t-crash" for e in await events(r))
+
+    peer = make_worker("agent-1", r, lambda req: httpx.Response(200, json=completion("DISPOSITION: resolved")), claim_idle_ms=0)
+    assert await peer.run_once()
+    task = await r.hgetall("fleet:task:t-crash")
+    assert task["status"] == "completed" and task["agent"] == "agent-1" and task["attempt"] == "2"
+    assert (await r.xpending(TASKS, GROUP))["pending"] == 0
+
+
+async def test_a_working_agent_renews_its_lease(r):
+    """Heartbeats keep a live agent's claim fresh, so a peer does not adopt work still in hand."""
+    import asyncio
+
+    await r.xadd(TASKS, {"task_id": "t-lease", "input": "call"})
+    owner = make_worker("agent-0", r, lambda req: httpx.Response(200, json=completion("x")))
+    await owner.setup()
+    msg_id, _ = await owner.next_task()
+    owner.current_msg = msg_id
+    await asyncio.sleep(0.08)
+    await owner.beat()
+    idle = (await r.xpending_range(TASKS, GROUP, min=msg_id, max=msg_id, count=1))[0]
+    assert idle["time_since_delivered"] < 60 and idle["times_delivered"] == 1
+    assert (await r.hget("fleet:agent:agent-0", "since")) is not None
+
+    peer = make_worker("agent-1", r, lambda req: httpx.Response(200, json=completion("x")), claim_idle_ms=60)
+    assert await peer.next_task() is None

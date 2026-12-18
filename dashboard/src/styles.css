@@ -756,3 +756,38 @@ header {
     margin-right: 0;
   }
 }
+
+/* ---- crashing an agent on purpose ---- */
+.seat {
+  min-height: 9rem;
+}
+
+.seat-up {
+  font-weight: 400;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.seat-crash {
+  justify-self: start;
+  margin-top: 0.3rem;
+  color: var(--blocked);
+  border-color: currentColor;
+}
+
+.seat-crash:disabled {
+  opacity: 0.4;
+}
+
+.seat-crashed {
+  border-top-color: var(--ink);
+  background: repeating-linear-gradient(135deg, #e4e7ec 0 8px, #eef0f3 8px 16px);
+}
+
+.seat-crashed .seat-state {
+  color: var(--ink);
+}
+
+.seat-crashed .seat-task {
+  color: var(--ink);
+}

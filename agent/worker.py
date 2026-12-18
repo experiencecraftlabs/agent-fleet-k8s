@@ -153,6 +153,8 @@ class Worker:
         self.last_model = settings.profile["model"]
         self.state = "idle"
         self.current_task = ""
+        self.current_msg = ""
+        self.started_at = time.time()
         self.stopping = asyncio.Event()
 
     async def setup(self) -> None:
@@ -178,10 +180,43 @@ class Worker:
                 "state": self.state,
                 "task_id": self.current_task,
                 "model": self.last_model,
+                "since": f"{self.started_at:.3f}",
                 "ts": f"{time.time():.3f}",
             },
         )
         await self.r.expire(key, int(self.s.heartbeat_seconds * 4))
+        if self.current_msg:
+            # Renew the lease on the task in hand. A live agent's claim never
+            # goes idle, so peers only adopt work whose owner has stopped beating.
+            await self.r.xclaim(TASKS, GROUP, self.s.name, min_idle_time=0, message_ids=[self.current_msg], justid=True)
+
+    async def crash_if_told(self) -> None:
+        """Fault injection for demonstrations: the operator can ask this agent to die.
+
+        The exit is abrupt on purpose. Nothing is acknowledged or cleaned up, so
+        what follows is what a real crash would cause: the container is
+        restarted and a peer adopts the task once its lease lapses.
+        """
+        if not await self.r.getdel(f"fleet:crash:{self.s.name}"):
+            return
+        await self.emit("agent.crashed", self.current_task)
+        await self.r.hset(f"fleet:agent:{self.s.name}", mapping={"state": "crashed", "ts": f"{time.time():.3f}"})
+        log.error("crashing on operator request, task in hand: %s", self.current_task or "none")
+        self.die()
+
+    def die(self) -> None:
+        os._exit(1)
+
+    async def control_loop(self) -> None:
+        while not self.stopping.is_set():
+            try:
+                await self.crash_if_told()
+            except Exception:
+                log.exception("control check failed")
+            try:
+                await asyncio.wait_for(self.stopping.wait(), timeout=1.0)
+            except asyncio.TimeoutError:
+                pass
 
     async def heartbeat_loop(self) -> None:
         while not self.stopping.is_set():
@@ -271,6 +306,7 @@ class Worker:
 
         model_alias = fields.get("model") or self.s.profile["model"]
         self.last_model = model_alias
+        self.current_msg = msg_id
         await self.set_state("working", task_id)
         started = time.time()
         await self.r.hset(
@@ -289,6 +325,7 @@ class Worker:
                 # agent adopts it. This agent steps back before trying again.
                 await self.r.hset(task_key, mapping={"status": "queued", "agent": ""})
                 await self.emit("agent.blocked", task_id, reason=type(exc).__name__, detail=str(exc)[:300])
+                self.current_msg = ""
                 await self.set_state("blocked", "")
                 try:
                     await asyncio.wait_for(self.stopping.wait(), timeout=self.s.blocked_backoff_seconds)
@@ -300,6 +337,7 @@ class Worker:
             await self.r.hset(task_key, mapping={"status": "failed", "error": detail})
             await self.emit("task.failed", task_id, reason=type(exc).__name__, detail=detail)
             await self.r.xack(TASKS, GROUP, msg_id)
+            self.current_msg = ""
             await self.set_state("idle")
             return
 
@@ -324,6 +362,7 @@ class Worker:
             "task.completed", task_id, tokens_in=tokens_in, tokens_out=tokens_out, seconds=seconds, **counts
         )
         await self.r.xack(TASKS, GROUP, msg_id)
+        self.current_msg = ""
         await self.set_state("idle")
 
     async def run_once(self) -> bool:
@@ -337,6 +376,7 @@ class Worker:
         await self.setup()
         await self.emit("agent.online", model=self.s.profile["model"])
         beat = asyncio.create_task(self.heartbeat_loop())
+        control = asyncio.create_task(self.control_loop())
         try:
             while not self.stopping.is_set():
                 try:
@@ -347,6 +387,7 @@ class Worker:
         finally:
             self.stopping.set()
             await beat
+            await control
             await self.emit("agent.offline")
 
 

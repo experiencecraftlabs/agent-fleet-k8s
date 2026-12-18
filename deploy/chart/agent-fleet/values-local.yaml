@@ -6,4 +6,3 @@ postgres:
 
 agents:
   replicas: 3
-  claimIdleMs: 20000

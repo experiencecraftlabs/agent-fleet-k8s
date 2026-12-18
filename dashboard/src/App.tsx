@@ -79,6 +79,8 @@ function describe(e: FleetEvent): string {
       return `${d.tool} returned`;
     case "agent.blocked":
       return `Refused: ${d.reason}. Task handed back`;
+    case "agent.crashed":
+      return e.task_id ? "Crashed on request, mid-review. A peer will adopt the call" : "Crashed on request";
     case "agent.online":
       return "Came online";
     case "agent.offline":
@@ -121,11 +123,27 @@ function KeyGate({ onKey, rejected }: { onKey: (k: string) => void; rejected: bo
   );
 }
 
-function Seats({ agents, stats }: { agents: Agent[]; stats: AgentStat[] }) {
+/** "up 40s", "up 12m", "up 3h": a restarted agent is easy to spot. */
+function uptime(since: string | undefined, now: number): string {
+  const s = Math.max(0, Math.round(now / 1000 - Number(since)));
+  if (!since || Number.isNaN(s)) return "";
+  if (s < 90) return `up ${s}s`;
+  if (s < 5400) return `up ${Math.round(s / 60)}m`;
+  return `up ${Math.round(s / 3600)}h`;
+}
+
+const SEAT_NOTE: Record<string, string> = {
+  idle: "waiting for work",
+  blocked: "refused by the gateway, stepping aside",
+  crashed: "crashed, Kubernetes is restarting it",
+};
+
+function Seats({ agents, stats, onCrash }: { agents: Agent[]; stats: AgentStat[]; onCrash: (name: string) => void }) {
   if (agents.length === 0) {
     return <p className="empty">No agents are reporting. Check that the fleet is running with `make status`.</p>;
   }
   const done = new Map(stats.map((s) => [s.agent, s]));
+  const now = Date.now();
   return (
     <ol className="seats">
       {agents.map((a) => {
@@ -133,11 +151,21 @@ function Seats({ agents, stats }: { agents: Agent[]; stats: AgentStat[] }) {
         return (
           <li key={a.name} className={`seat seat-${a.state}`}>
             <span className="seat-name">{a.name}</span>
-            <span className="seat-state">{a.state}</span>
-            <span className="seat-task">
-              {a.task_id || (a.state === "blocked" ? "refused by the gateway, stepping aside" : "waiting for work")}
+            <span className="seat-state">
+              {a.state}
+              {a.state !== "crashed" && <span className="seat-up"> {uptime(a.since, now)}</span>}
             </span>
+            <span className="seat-task">{a.task_id || SEAT_NOTE[a.state] || ""}</span>
             <span className="seat-total">{s ? `${s.reviews} done, ${money(s.cost_usd)}` : "none done yet"}</span>
+            <button
+              type="button"
+              className="quiet small seat-crash"
+              disabled={a.state === "crashed"}
+              title={`Make ${a.name} exit abruptly, to watch the fleet recover`}
+              onClick={() => onCrash(a.name)}
+            >
+              Crash
+            </button>
           </li>
         );
       })}
@@ -884,6 +912,15 @@ function Dashboard({ client, onUnauthorized }: { client: Client; onUnauthorized:
     refresh();
   }
 
+  async function crash(name: string) {
+    try {
+      await client.crash(name);
+      await refresh();
+    } catch {
+      setProblem(`${name} could not be told to crash.`);
+    }
+  }
+
   async function clearAll() {
     if (!window.confirm("Clear every review, approval and event? Agents and the chosen model are kept.")) return;
     closeDetail();
@@ -904,7 +941,7 @@ function Dashboard({ client, onUnauthorized }: { client: Client; onUnauthorized:
         <div className="title">
           <h1>Agent fleet</h1>
           <p className="purpose">
-            AI agents review contact-center calls for quality and compliance. Every agent works through the same tools and spending
+            AI agents review contact center calls for quality and compliance. Every agent works through the same tools and spending
             limits, and nothing an agent decides is filed until a person approves it.
           </p>
           <p className="where">
@@ -923,9 +960,12 @@ function Dashboard({ client, onUnauthorized }: { client: Client; onUnauthorized:
       <section className="fleet">
         <div className="row spread">
           <h2>The fleet</h2>
-          <p className="help">Each seat is one agent in its own pod. Amber is working, red has been refused by the gateway.</p>
+          <p className="help">
+            Each seat is one agent in its own pod. Crash one while it works: Kubernetes restarts it and another agent finishes its
+            call.
+          </p>
         </div>
-        <Seats agents={agents} stats={stats} />
+        <Seats agents={agents} stats={stats} onCrash={crash} />
         <ModelPicker models={models} current={model} onChoose={chooseModel} />
       </section>
 

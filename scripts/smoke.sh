@@ -132,6 +132,19 @@ echo "ok   control API reports the task and its event timeline"
 TOOLS="$(rc HGET "fleet:task:$TID" tools_available)"
 [ "${TOOLS:-0}" -ge 1 ] || { echo "FAIL: the agent reached no tools (tools_available=${TOOLS:-0})"; exit 1; }
 echo "ok   agent had $TOOLS tools from the tool service and made $(rc HGET "fleet:task:$TID" tool_calls) tool calls"
+# --- recovery: an agent told to crash is restarted by the cluster and reports again
+restarts() { k get pod agent-0 -o 'jsonpath={.status.containerStatuses[?(@.name=="agent")].restartCount}'; }
+BEFORE="$(restarts)"
+code="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $CONTROL" "$DASH/api/agents/agent-0/crash")"
+[ "$code" = 202 ] || { echo "FAIL: asking agent-0 to crash returned $code"; exit 1; }
+BACK=""
+for i in $(seq 1 60); do
+  if [ "$(restarts)" -gt "$BEFORE" ] && [ "$(rc HGET fleet:agent:agent-0 state)" = idle ]; then BACK=yes; break; fi
+  sleep 2
+done
+[ -n "$BACK" ] || { echo "FAIL: agent-0 did not crash and come back (restarts before: $BEFORE, now: $(restarts))"; exit 1; }
+echo "ok   agent-0 crashed on request, was restarted by Kubernetes, and is reporting again"
+
 PENDING="$(rc --scan --pattern 'fleet:approval:*' | grep -c . || true)"
 echo "info $PENDING dispositions waiting for human approval"
 echo "---- agent output ----"

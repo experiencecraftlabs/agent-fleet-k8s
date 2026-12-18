@@ -51,7 +51,7 @@ MODEL ?= $(shell [ -f .env ] && sed -n 's/^MODEL=//p' .env | tail -1)
 # Helm replaces a list wholesale on --set, so the alias is set alongside the route.
 MODEL_FLAG := $(if $(MODEL),--set-string 'gateway.models[0].alias=agent-default' --set-string 'gateway.models[0].route=openrouter/$(MODEL)',)
 
-.PHONY: help check-tools lint images test local-up local-down status smoke logs model open key dataset deploy up down failures report reset unforward kubeconfig
+.PHONY: help check-tools lint images test local-up local-down status smoke logs model open key dataset deploy up down failures report reset unforward kubeconfig kill
 
 help:
 	@echo "make local-up    create the k3d cluster and install the platform layer"
@@ -106,6 +106,13 @@ deploy:
 # cloud-open, cloud-status, cloud-deploy, cloud-reset, cloud-report, cloud-logs.
 cloud-%:
 	@$(MAKE) --no-print-directory $* ENV=cloud
+
+# Deletes one agent's pod with no grace period, as a node failure would.
+# `make kill AGENT=3`. The dashboard's Crash control does the same from inside.
+kill:
+	@[ -n "$(AGENT)" ] || { echo "Say which agent: make kill AGENT=3"; exit 1; }
+	kubectl --context $(KCTX) -n $(NS) delete pod agent-$(AGENT) --grace-period=0 --force
+	@echo "agent-$(AGENT) is gone. The StatefulSet is recreating it under the same name; a peer adopts its call within about 20 seconds."
 
 # Rewrites the cloud kubeconfig from Terraform state, if it has gone missing.
 kubeconfig:

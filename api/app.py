@@ -273,6 +273,19 @@ async def list_agents(r: Any = Depends(get_redis)) -> list[dict[str, Any]]:
     return sorted(rows, key=ordinal)
 
 
+@app.post("/api/agents/{name}/crash", status_code=202, dependencies=[Depends(require_key)])
+async def crash_agent(name: str, r: Any = Depends(get_redis)) -> dict[str, str]:
+    """Asks one agent to exit abruptly, to show the fleet recovering.
+
+    This service has no Kubernetes permissions. It leaves a note the agent
+    reads; the agent kills itself and the cluster does the rest.
+    """
+    if not await r.exists(f"fleet:agent:{name}"):
+        raise HTTPException(status_code=404, detail="no agent by that name is reporting")
+    await r.set(f"fleet:crash:{name}", "1", ex=30)
+    return {"agent": name, "status": "crash requested"}
+
+
 @app.get("/api/summary", dependencies=[Depends(require_key)])
 async def summary(r: Any = Depends(get_redis)) -> dict[str, Any]:
     tasks = await scan_hashes(r, "fleet:task:*", "fleet:task:", "task_id")

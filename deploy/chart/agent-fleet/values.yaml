@@ -48,8 +48,12 @@ agents:
   image: agent-fleet/agent:dev
   imagePullPolicy: IfNotPresent
   replicas: 10
-  # How long a claimed task may sit unacknowledged before a peer adopts it.
-  claimIdleMs: 60000
+  # How long a task's lease may go unrenewed before a peer adopts it. A working
+  # agent renews on every heartbeat (5s), so only a dead agent's lease lapses.
+  claimIdleMs: 20000
+  # On shutdown an agent finishes the call in hand first. This is how long it
+  # gets, and should cover task_timeout_seconds.
+  terminationGracePeriodSeconds: 150
   # Applied to every agent's gateway key by the registration job.
   key:
     # Spend ceiling per agent. Worst case for the fleet is this times the

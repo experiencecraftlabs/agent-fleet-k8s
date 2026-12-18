@@ -1,4 +1,4 @@
-export type Agent = { name: string; state: string; task_id?: string; model?: string; ts?: string };
+export type Agent = { name: string; state: string; task_id?: string; model?: string; ts?: string; since?: string };
 
 export type Task = {
   task_id: string;
@@ -129,6 +129,7 @@ export function makeClient(key: string) {
     chooseModel: (id: string) => call<{ current: string }>("/api/models/current", { method: "POST", body: JSON.stringify({ id }) }),
     agentStats: () => call<AgentStat[]>("/api/agents/stats"),
     runs: () => call<Score[]>("/api/dataset/runs"),
+    crash: (name: string) => call<{ status: string }>(`/api/agents/${encodeURIComponent(name)}/crash`, { method: "POST" }),
     reset: () => call<{ removed: number }>("/api/reset", { method: "POST" }),
     dataset: () => call<{ calls: number }>("/api/dataset"),
     score: () => call<Score>("/api/dataset/score"),

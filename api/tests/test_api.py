@@ -155,3 +155,12 @@ async def test_reset_clears_results_but_keeps_the_fleet(client, catalog):
     assert await r.xlen(api.TASKS) == 0 and len(await r.xinfo_groups(api.TASKS)) == 1, "the queue is emptied, its consumer group kept"
     assert len((await c.get("/api/agents", headers=KEY)).json()) == 1
     assert (await c.get("/api/models", headers=KEY)).json()["current"] == "small"
+
+
+async def test_crash_request_leaves_a_note_for_a_reporting_agent(client):
+    c, r = client
+    assert (await c.post("/api/agents/agent-3/crash")).status_code == 401
+    assert (await c.post("/api/agents/agent-3/crash", headers=KEY)).status_code == 404
+    await r.hset("fleet:agent:agent-3", mapping={"state": "working"})
+    assert (await c.post("/api/agents/agent-3/crash", headers=KEY)).status_code == 202
+    assert await r.get("fleet:crash:agent-3") == "1" and 0 < await r.ttl("fleet:crash:agent-3") <= 30
