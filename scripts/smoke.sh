@@ -61,6 +61,13 @@ done
 [ "$AGENTS" -ge 1 ] || { echo "FAIL: no agent heartbeats in Redis"; exit 1; }
 echo "ok   $AGENTS agents reporting heartbeats"
 
+# --- network policy: the agent reaches what it needs and nothing else
+probe() { k exec agent-0 -c agent -- python -c "import socket,sys; s=socket.socket(); s.settimeout(4); sys.exit(s.connect_ex((sys.argv[1], int(sys.argv[2]))) != 0)" "$1" "$2" >/dev/null 2>&1; }
+probe "${RELEASE}-redis" 6379 || { echo "FAIL: agent cannot reach the queue"; exit 1; }
+if probe "${RELEASE}-postgres" 5432; then echo "FAIL: agent can reach Postgres; network policy is not enforced"; exit 1; fi
+if probe "${RELEASE}-api" 8080; then echo "FAIL: agent can reach the control API; network policy is not enforced"; exit 1; fi
+echo "ok   network policy: agent reaches the queue, is blocked from Postgres and the control API"
+
 AGENT0_KEY="$(k get secret "${AGENT_KEYS_SECRET:-agent-fleet-agent-keys}" -o go-template='{{index .data "agent-0"}}' | base64 --decode)"
 INFO="$(curl -sS -H "Authorization: Bearer $MASTER" "$BASE/key/info?key=$AGENT0_KEY")"
 BUDGET="$(echo "$INFO" | grep -o '"max_budget": *[0-9.eE+-]*' | head -1 | sed 's/.*: *//')"

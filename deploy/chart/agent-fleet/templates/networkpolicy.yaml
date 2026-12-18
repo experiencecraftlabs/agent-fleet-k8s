@@ -1,0 +1,172 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $rel := .Release.Name }}
+{{- /* Every pod starts with no network access at all. Each policy below then
+       opens exactly one path from the architecture diagram. */}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $rel }}-default-deny
+  labels:
+    {{- include "fleet.labels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $rel }}-allow-dns
+  labels:
+    {{- include "fleet.labels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+---
+# Agents: queue, model gateway and tool service. Nothing else, and no ingress.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $rel }}-agent
+  labels:
+    {{- include "fleet.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: agent, app.kubernetes.io/instance: {{ $rel }}}
+  policyTypes: [Egress]
+  egress:
+    - to: [{podSelector: {matchLabels: {app.kubernetes.io/name: redis, app.kubernetes.io/instance: {{ $rel }}}}}]
+      ports: [{protocol: TCP, port: 6379}]
+    - to: [{podSelector: {matchLabels: {app.kubernetes.io/name: gateway, app.kubernetes.io/instance: {{ $rel }}}}}]
+      ports: [{protocol: TCP, port: 4000}]
+    - to: [{podSelector: {matchLabels: {app.kubernetes.io/name: tools, app.kubernetes.io/instance: {{ $rel }}}}}]
+      ports: [{protocol: TCP, port: 8000}]
+---
+# Gateway: the only workload allowed out to the internet, and only on 443.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $rel }}-gateway
+  labels:
+    {{- include "fleet.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: gateway, app.kubernetes.io/instance: {{ $rel }}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector: {matchLabels: {app.kubernetes.io/name: agent, app.kubernetes.io/instance: {{ $rel }}}}
+        - podSelector: {matchLabels: {app.kubernetes.io/name: key-registration, app.kubernetes.io/instance: {{ $rel }}}}
+      ports: [{protocol: TCP, port: 4000}]
+  egress:
+    - to: [{podSelector: {matchLabels: {app.kubernetes.io/name: postgres, app.kubernetes.io/instance: {{ $rel }}}}}]
+      ports: [{protocol: TCP, port: 5432}]
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16]
+      ports: [{protocol: TCP, port: 443}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $rel }}-key-registration
+  labels:
+    {{- include "fleet.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: key-registration, app.kubernetes.io/instance: {{ $rel }}}
+  policyTypes: [Egress]
+  egress:
+    - to: [{podSelector: {matchLabels: {app.kubernetes.io/name: gateway, app.kubernetes.io/instance: {{ $rel }}}}}]
+      ports: [{protocol: TCP, port: 4000}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $rel }}-postgres
+  labels:
+    {{- include "fleet.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: postgres, app.kubernetes.io/instance: {{ $rel }}}
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{podSelector: {matchLabels: {app.kubernetes.io/name: gateway, app.kubernetes.io/instance: {{ $rel }}}}}]
+      ports: [{protocol: TCP, port: 5432}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $rel }}-redis
+  labels:
+    {{- include "fleet.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: redis, app.kubernetes.io/instance: {{ $rel }}}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {matchLabels: {app.kubernetes.io/name: agent, app.kubernetes.io/instance: {{ $rel }}}}
+        - podSelector: {matchLabels: {app.kubernetes.io/name: tools, app.kubernetes.io/instance: {{ $rel }}}}
+        - podSelector: {matchLabels: {app.kubernetes.io/name: api, app.kubernetes.io/instance: {{ $rel }}}}
+      ports: [{protocol: TCP, port: 6379}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $rel }}-tools
+  labels:
+    {{- include "fleet.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: tools, app.kubernetes.io/instance: {{ $rel }}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{podSelector: {matchLabels: {app.kubernetes.io/name: agent, app.kubernetes.io/instance: {{ $rel }}}}}]
+      ports: [{protocol: TCP, port: 8000}]
+  egress:
+    - to: [{podSelector: {matchLabels: {app.kubernetes.io/name: redis, app.kubernetes.io/instance: {{ $rel }}}}}]
+      ports: [{protocol: TCP, port: 6379}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $rel }}-api
+  labels:
+    {{- include "fleet.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: api, app.kubernetes.io/instance: {{ $rel }}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{podSelector: {matchLabels: {app.kubernetes.io/name: dashboard, app.kubernetes.io/instance: {{ $rel }}}}}]
+      ports: [{protocol: TCP, port: 8080}]
+  egress:
+    - to: [{podSelector: {matchLabels: {app.kubernetes.io/name: redis, app.kubernetes.io/instance: {{ $rel }}}}}]
+      ports: [{protocol: TCP, port: 6379}]
+---
+# Dashboard: the one front door. It may only talk to the control API.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $rel }}-dashboard
+  labels:
+    {{- include "fleet.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: dashboard, app.kubernetes.io/instance: {{ $rel }}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports: [{protocol: TCP, port: 8080}]
+  egress:
+    - to: [{podSelector: {matchLabels: {app.kubernetes.io/name: api, app.kubernetes.io/instance: {{ $rel }}}}}]
+      ports: [{protocol: TCP, port: 8080}]
+{{- end }}

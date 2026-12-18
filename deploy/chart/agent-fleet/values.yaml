@@ -116,3 +116,11 @@ dashboard:
 
 keyRegistration:
   image: curlimages/curl:8.11.1
+
+# Default-deny networking with one policy per allowed path. Needs a CNI that
+# enforces NetworkPolicy (k3s and DigitalOcean Kubernetes both do).
+networkPolicy:
+  enabled: true
+
+# Set when images live in a private registry.
+imagePullSecrets: []
