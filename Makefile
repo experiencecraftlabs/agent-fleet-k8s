@@ -16,7 +16,8 @@ EXTRA_VALUES ?=
 #   make local-up MODEL=<vendor>/<model>:free
 # For a lasting choice, set gateway.models in values-local.yaml instead.
 MODEL ?=
-MODEL_FLAG := $(if $(MODEL),--set-string 'gateway.models[0].route=openrouter/$(MODEL)',)
+# Helm replaces a list wholesale on --set, so the alias is set alongside the route.
+MODEL_FLAG := $(if $(MODEL),--set-string 'gateway.models[0].alias=agent-default' --set-string 'gateway.models[0].route=openrouter/$(MODEL)',)
 
 .PHONY: help check-tools lint images test local-up local-down status smoke logs model
 
@@ -40,6 +41,9 @@ lint:
 	helm template $(RELEASE) $(CHART) -n $(NS) -f $(CHART)/values-local.yaml >/dev/null
 	helm template $(RELEASE) $(CHART) -n $(NS) --set postgres.persistence.enabled=true >/dev/null
 	helm template $(RELEASE) $(CHART) -n $(NS) -f $(CHART)/values-local.yaml -f $(CHART)/values-ci.yaml >/dev/null
+	helm template $(RELEASE) $(CHART) -n $(NS) -f $(CHART)/values-local.yaml \
+	  --set-string 'gateway.models[0].alias=agent-default' --set-string 'gateway.models[0].route=openrouter/vendor/model:free' \
+	  | grep -A3 'model_name: agent-default' | grep -q 'model: openrouter/vendor/model:free'
 
 local-up: check-tools
 	@k3d cluster list $(CLUSTER) >/dev/null 2>&1 || k3d cluster create --config deploy/local/k3d.yaml
