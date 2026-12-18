@@ -1,0 +1,33 @@
+# Name of the Secret created by scripts/create-secrets.sh. The chart never
+# renders secret values; it only references them.
+secretName: agent-fleet-secrets
+
+postgres:
+  image: pgvector/pgvector:pg16
+  persistence:
+    # false = emptyDir. Demo data is reseeded on every bring-up, and no volume
+    # means nothing is left behind (or billed) when the cluster is deleted.
+    enabled: false
+    size: 2Gi
+    storageClass: ""
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {memory: 512Mi}
+
+redis:
+  image: redis:7-alpine
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {memory: 256Mi}
+
+gateway:
+  image: ghcr.io/berriai/litellm-database:main-stable
+  replicas: 1
+  # Model alias the agents call, and the OpenRouter route behind it.
+  # openrouter/auto always exists; pin an explicit model once agents land.
+  models:
+    - alias: agent-default
+      route: openrouter/openrouter/auto
+  resources:
+    requests: {cpu: 100m, memory: 512Mi}
+    limits: {memory: 1536Mi}

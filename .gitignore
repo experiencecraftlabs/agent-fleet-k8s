@@ -1,0 +1,7 @@
+.env
+*.tfstate*
+.terraform/
+.certs/
+__pycache__/
+node_modules/
+.DS_Store

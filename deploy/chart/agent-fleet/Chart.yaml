@@ -1,0 +1,6 @@
+apiVersion: v2
+name: agent-fleet
+description: AI agent fleet on Kubernetes - platform layer (state, queue, model gateway)
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

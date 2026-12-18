@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Proves the platform layer: gateway is up, authenticated, and (with a real
+# OpenRouter key) can complete a model call end to end.
+set -euo pipefail
+
+NS="${NAMESPACE:-agent-fleet}"
+RELEASE="${RELEASE:-fleet}"
+NAME="${SECRET_NAME:-agent-fleet-secrets}"
+PORT="${SMOKE_PORT:-14000}"
+CTX_ARG=()
+[ -n "${KUBE_CONTEXT:-}" ] && CTX_ARG=(--context "$KUBE_CONTEXT")
+k() { kubectl ${CTX_ARG[@]+"${CTX_ARG[@]}"} -n "$NS" "$@"; }
+
+get() { k get secret "$NAME" -o "jsonpath={.data.$1}" | base64 --decode; }
+MASTER="$(get LITELLM_MASTER_KEY)"
+ORKEY="$(get OPENROUTER_API_KEY)"
+
+k port-forward "svc/${RELEASE}-gateway" "${PORT}:4000" >/dev/null 2>&1 &
+PF=$!
+trap 'kill $PF 2>/dev/null || true' EXIT
+
+BASE="http://127.0.0.1:${PORT}"
+for i in $(seq 1 30); do
+  curl -fsS "$BASE/health/readiness" >/dev/null 2>&1 && break
+  [ "$i" = 30 ] && { echo "FAIL: gateway not reachable on $BASE"; exit 1; }
+  sleep 1
+done
+echo "ok   gateway ready"
+
+code="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/v1/models")"
+[ "$code" = 401 ] || [ "$code" = 403 ] || { echo "FAIL: unauthenticated call returned $code, expected 401"; exit 1; }
+echo "ok   unauthenticated call rejected ($code)"
+
+curl -fsS -H "Authorization: Bearer $MASTER" "$BASE/v1/models" | grep -q agent-default \
+  || { echo "FAIL: agent-default not in model list"; exit 1; }
+echo "ok   model alias agent-default registered"
+
+case "$ORKEY" in
+  dummy*) echo "skip model call (placeholder OpenRouter key)"; exit 0 ;;
+esac
+
+OUT="$(curl -sS -H "Authorization: Bearer $MASTER" -H 'Content-Type: application/json' \
+  -d '{"model":"agent-default","max_tokens":16,"messages":[{"role":"user","content":"Reply with the single word: ready"}]}' \
+  "$BASE/v1/chat/completions")"
+echo "$OUT" | grep -q '"choices"' || { echo "FAIL: model call did not return choices:"; echo "$OUT" | head -c 600; echo; exit 1; }
+echo "ok   model call through gateway -> OpenRouter succeeded"
