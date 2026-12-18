@@ -1,0 +1,5 @@
+# Pinned toolchain. `mise install` in this directory gets exactly these versions.
+[tools]
+helm = "4.3.3"
+k3d = "latest"
+kubectl = "latest"
